@@ -9,7 +9,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="Licence: proprietary" src="https://img.shields.io/badge/licence-proprietary-f2a516?style=flat-square&labelColor=161616"></a>
   <img alt="3ds Max 2017 or newer" src="https://img.shields.io/badge/3ds%20Max-2017%2B-f2a516?style=flat-square&labelColor=161616">
-  <img alt="Version 0.25.1" src="https://img.shields.io/badge/version-0.25.1-f2a516?style=flat-square&labelColor=161616">
+  <img alt="Version 0.25.2" src="https://img.shields.io/badge/version-0.25.2-f2a516?style=flat-square&labelColor=161616">
 </p>
 
 <p align="center">

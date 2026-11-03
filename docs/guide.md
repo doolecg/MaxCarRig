@@ -1,6 +1,6 @@
 # V1 Simple Car Rig: full guide
 
-This guide takes you from a car model to a finished, baked drive. It covers every button in the tool and every setting on the rig. Version 0.25.1.
+This guide takes you from a car model to a finished, baked drive. It covers every button in the tool and every setting on the rig. Version 0.25.2.
 
 Read this first:
 
@@ -215,6 +215,7 @@ Select the rig rectangle and press Remove selected rig. The car goes back to whe
 - The car falls through the road in places: the spline dips under the road there. Raise Ray start above spline, or lift the spline.
 - The car jumps onto a bridge above it: lower Ray start above spline so the rays start under the bridge.
 - Wheels jitter: raise Lift smoothing, or raise Collision detail.
+- The car shuffles sideways in bends (older rigs): select the rig and press Refresh selected rig.
 - Playback is slow: bake a copy (section 9).
 - The rig says it was built with an older version: Remove it and build it again.
 - Anything else: press Open log and send the log.

@@ -23,7 +23,7 @@ buttonText:"SCR"
 (
 	global MaxCarRig_UI
 
-	rollout MaxCarRig_UI "V1 Simple Car Rig 0.25.1" width:540
+	rollout MaxCarRig_UI "V1 Simple Car Rig 0.25.2" width:540
 	(
 		-- PART 1. Tool state: what the dialog has picked so far.
 		local carNodes = #(), groundList = #(), wheelNodes = #(undefined, undefined, undefined, undefined)
@@ -48,7 +48,10 @@ buttonText:"SCR"
 	-- a global. lengthInterp re-measures the whole spline on every call (about 100 ms on a long road), and
 	-- the rig asked several times a frame. The table is rebuilt when the spline moves, its knot count changes,
 	-- or its shape changes: a sum of its knots and handles is re-checked at most every 0.2 seconds.
-	global MaxCarRig_splines4
+	-- Each sample also keeps its spline segment and place on it, so the car can be put on the real curve
+	-- between samples (see splineAt). The global's number changes whenever the table changes shape, so rigs
+	-- built by older versions in the same scene keep their own tables.
+	global MaxCarRig_splines5
 	-- Path smoothing: each rig script sets this from its rig before any spline lookup (scripts run one at a
 	-- time), so every part of the rig drives the same smoothed path.
 	global MaxCarRig_sm
@@ -64,15 +67,15 @@ buttonText:"SCR"
 	-- Returns the sampled spline: #(points, running lengths, total length, directions, turn so far).
 	fn splineTable sp =
 	(
-		local tab, key1, key2, e, pts, lens, tans, ns, i, j, total, steps = 24, fp, turns, a, b, sm, raw, rl, w, ws, acc, h
-		if MaxCarRig_splines4 == undefined do MaxCarRig_splines4 = #()
+		local tab, key1, key2, e, pts, lens, tans, ns, i, j, total, steps = 24, fp, turns, a, b, sm, raw, rl, w, ws, acc, h, segs, prm
+		if MaxCarRig_splines5 == undefined do MaxCarRig_splines5 = #()
 		sm = if MaxCarRig_sm == undefined then 0.0 else MaxCarRig_sm
 		key1 = (sp.transform as string) + (sm as string)
 		key2 = numKnots sp 1
-		for i = MaxCarRig_splines4.count to 1 by -1 do
+		for i = MaxCarRig_splines5.count to 1 by -1 do
 		(
-			e = MaxCarRig_splines4[i]
-			if not isValidNode e[1] then deleteItem MaxCarRig_splines4 i
+			e = MaxCarRig_splines5[i]
+			if not isValidNode e[1] then deleteItem MaxCarRig_splines5 i
 			else if e[1] == sp do
 			(
 				if e[2] == key1 and e[3] == key2 then
@@ -82,19 +85,25 @@ buttonText:"SCR"
 					(
 						fp = splinePrint sp
 						if distance fp e[6] < 0.0001 then (e[5] = timeStamp(); tab = e[4])
-						else deleteItem MaxCarRig_splines4 i
+						else deleteItem MaxCarRig_splines5 i
 					)
 				)
-				else deleteItem MaxCarRig_splines4 i
+				else deleteItem MaxCarRig_splines5 i
 			)
 		)
 		if tab == undefined do
 		(
 			pts = #()
+			segs = #()
+			prm = #()
 			ns = numSegments sp 1
 			for i = 1 to ns do
 				for j = (if i == 1 then 0 else 1) to steps do
+				(
 					append pts (in coordsys world interpBezier3D sp 1 i ((j as float) / steps))
+					append segs i
+					append prm ((j as float) / steps)
+				)
 			-- Path smoothing: every point becomes a weighted average of the spline around it, up to sm either
 			-- way along the spline (less near the ends, so the start and end stay put). Bends get rounder and
 			-- the car cuts them a little, like a driver taking a smoother line; 0 follows the spline exactly.
@@ -139,8 +148,8 @@ buttonText:"SCR"
 				b = [tans[i].x, tans[i].y, 0.0]
 				append turns (turns[i - 1] + (if (length a) < 0.0001 or (length b) < 0.0001 then 0.0 else (atan2 ((cross a b).z) (dot a b)) * pi / 180.0))
 			)
-			tab = #(pts, lens, amax 0.001 total, tans, turns)
-			append MaxCarRig_splines4 #(sp, key1, key2, tab, timeStamp(), splinePrint sp)
+			tab = #(pts, lens, amax 0.001 total, tans, turns, segs, prm, sm > 0.0)
+			append MaxCarRig_splines5 #(sp, key1, key2, tab, timeStamp(), splinePrint sp)
 		)
 		tab
 	)
@@ -310,9 +319,14 @@ buttonText:"SCR"
 		)
 	)
 	-- Point and direction at share f (0..1) along the spline's length.
+	-- Between samples the point is not on the straight line joining them: a car moving along those straight
+	-- pieces while its heading turns smoothly slips a few mm sideways and back in every bend (a visible
+	-- wobble). Without path smoothing the point and direction come from the spline itself, at the matching
+	-- place on its segment. With path smoothing (whose points are not on the spline) a smooth curve is drawn
+	-- through the samples, leaving along their directions.
 	fn splineAt sp f =
 	(
-		local tab, pts, lens, target, lo, hi, mid, a
+		local tab, pts, lens, target, lo, hi, mid, a, sg, t, d, m0, m1, a2, a3, pos, dir
 		tab = splineTable sp
 		pts = tab[1]
 		lens = tab[2]
@@ -325,7 +339,27 @@ buttonText:"SCR"
 			if lens[mid] <= target then lo = mid else hi = mid
 		)
 		a = if lens[hi] > lens[lo] then (target - lens[lo]) / (lens[hi] - lens[lo]) else 0.0
-		#(pts[lo] + (pts[hi] - pts[lo]) * a, normalize (tab[4][lo] * (1.0 - a) + tab[4][hi] * a))
+		if not tab[8] then
+		(
+			-- The first sample of a segment is the last of the one before, so a step across a join runs
+			-- from the start of the new segment.
+			sg = tab[6][hi]
+			t = if tab[6][lo] == sg then tab[7][lo] + (tab[7][hi] - tab[7][lo]) * a else tab[7][hi] * a
+			pos = in coordsys world interpBezier3D sp 1 sg t
+			dir = in coordsys world tangentBezier3D sp 1 sg t
+		)
+		else
+		(
+			d = lens[hi] - lens[lo]
+			m0 = tab[4][lo] * d
+			m1 = tab[4][hi] * d
+			a2 = a * a
+			a3 = a2 * a
+			pos = pts[lo] * (2 * a3 - 3 * a2 + 1) + m0 * (a3 - 2 * a2 + a) + pts[hi] * (3 * a2 - 2 * a3) + m1 * (a3 - a2)
+			dir = pts[lo] * (6 * a2 - 6 * a) + m0 * (3 * a2 - 4 * a + 1) + pts[hi] * (6 * a - 6 * a2) + m1 * (3 * a2 - 2 * a)
+		)
+		if (length dir) < 0.000001 do dir = tab[4][lo] * (1.0 - a) + tab[4][hi] * a
+		#(pos, normalize dir)
 	)
 	-- How far the road has turned (radians, left positive) from its start to fraction f.
 	fn turnAt sp f =
@@ -1206,7 +1240,7 @@ buttonText:"SCR"
 
 		-- PART 4. Small helpers used by the tool (not by the rig scripts).
 
-		local toolVersion = "0.25.1"
+		local toolVersion = "0.25.2"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (
@@ -1823,8 +1857,9 @@ ca.metre = units.decodeValue "1m"
 		-- when the tool opens and when a rig is built or refreshed.
 		fn onSplineChanged sp = (
 			local i, ca, len, oldLen
-			global MaxCarRig_splines4, MaxCarRig_plans, MaxCarRig_lens, MaxCarRig_rigCAs
+			global MaxCarRig_splines4, MaxCarRig_splines5, MaxCarRig_plans, MaxCarRig_lens, MaxCarRig_rigCAs
 			if MaxCarRig_splines4 != undefined do for i = MaxCarRig_splines4.count to 1 by -1 where MaxCarRig_splines4[i][1] == sp do deleteItem MaxCarRig_splines4 i
+			if MaxCarRig_splines5 != undefined do for i = MaxCarRig_splines5.count to 1 by -1 where MaxCarRig_splines5[i][1] == sp do deleteItem MaxCarRig_splines5 i
 			if MaxCarRig_plans != undefined do for i = MaxCarRig_plans.count to 1 by -1 where MaxCarRig_plans[i][1] == sp do deleteItem MaxCarRig_plans i
 			if MaxCarRig_lens == undefined do MaxCarRig_lens = #()
 			len = curveLength sp 1
@@ -2408,7 +2443,7 @@ ca.metre = units.decodeValue "1m"
 		fn rebuildRig root path grounds = (
 			local ca, saved, keep, cars, oldPath, bottom, wheels, mode, fwdIndex, usePivot, useLayer, newRoot, newCa, c, v
 			local edits = #(undefined, undefined, undefined, undefined), bottomLocal, loc, sc, k, cams = #()
-			global MaxCarRig_grids, MaxCarRig_splines4
+			global MaxCarRig_grids, MaxCarRig_splines4, MaxCarRig_splines5
 			cars = for n in nodesFrom (rawProp root "MaxCarRig_inCars") where isValidNode n collect n
 			oldPath = (nodesFrom (rawProp root "MaxCarRig_inPath"))[1]
 			bottom = (nodesFrom (rawProp root "MaxCarRig_inBottom"))[1]
@@ -2460,6 +2495,7 @@ ca.metre = units.decodeValue "1m"
 						-- Fresh spline and ground lookups.
 						MaxCarRig_grids = undefined
 						MaxCarRig_splines4 = undefined
+						MaxCarRig_splines5 = undefined
 						tyreEdits = edits
 						newRoot = buildRig cars path grounds bottom fwdIndex mode spRay.value wheels usePivot spAhead.value spSteer.value spBank.value
 						tyreEdits = undefined
