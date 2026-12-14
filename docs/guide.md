@@ -29,7 +29,7 @@ Auto detect finds parts by name. Spaces, dashes and upper or lower case do not m
 
 ### Several cars in one scene
 
-Copies of a car keep working: a number on the end of a name is ignored, so BODY001 and FRONT_LEFT001 are found like BODY and FRONT_LEFT. Select any part of the next car, press Auto detect by name, then Build rig. Parts already in a rig are skipped, wheels inside or nearest the car win, and each car gets its own BOTTOM. After each build the tool forgets that car, ready for the next. Cars can share one spline and one road, each with its own speed and settings.
+Copies of a car keep working: a number on the end of a name is ignored, so BODY001 and FRONT_LEFT001 are found like BODY and FRONT_LEFT. Auto detect cars lists them all. Parts already in a rig are skipped, wheels inside or nearest the car win, and each car gets its own BOTTOM. Cars can share one spline and one road, each with its own speed and settings.
 
 Naming rule for several cars: give every part of one car the same name before the part, or the same number after it. Plain names (BODY, FRONT_LEFT, CAR PATH) still work for the first car.
 
@@ -41,7 +41,7 @@ Naming rule for several cars: give every part of one car the same name before th
 
 Prefix and number can be combined (RED_BODY_2). Short wheel names (FL, RR) take a number but not a prefix, so use the long names with a prefix. A car with no spline of its own shares the nearest one. CAR SURFACE is shared by all cars and needs no prefix.
 
-Fastest way: the Several cars panel at the top of the tool. Press Detect cars and every car with a BODY part that is not rigged yet is listed with its parts: body, four wheels, BOTTOM and spline. Missing parts show in orange. To fix one, drag a part onto another slot (the two swap, in the same car or between cars), or select a slot and press Pick from scene for the selected slot. Double-click a part to select it in the scene. Then press Build selected car, or Build all listed cars; each car shows whether it was built and why not. A car with no spline gets a straight 30 m one, and an empty BOTTOM slot is made at build. To move cars to another spline later, select their rigs and press New spline for selected rigs: settings and keys are kept.
+To move cars to another spline later, select their rigs and press New spline for selected rigs: settings and keys are kept.
 
 ### Wheel pivots
 
@@ -53,23 +53,24 @@ The car can face any world direction. With both front wheels picked, the tool wo
 
 ## 3. The tool window, top to bottom
 
-The tool is one window of folding panels: click a panel's title to open or close it. Several cars and One car: set up and build are open at the top; Change a built rig, Bake, Testing (Check steering, Speed test, Open log) and About start folded.
+The tool is one window of folding panels: click a panel's title to open or close it. Cars: detect and build is open at the top; Change a built rig, Bake, Testing (Check steering, Speed test, Open log) and About start folded.
 
 ### Setup guide
 
 A short version of this guide in a pop-up.
 
-### Car and path
+### Cars
 
-- Auto detect by name: finds BODY, the wheels, CAR PATH and CAR SURFACE, makes a BOTTOM helper if there is none, and picks Per wheel mode when it finds four wheels and ground. It tells you what it found and what is missing.
-- Use selection as car: uses the selected objects as the car instead. Wheels inside a grouped car are still found by name.
-- Pick spline: the spline to drive along.
+- Auto detect cars: lists every car not rigged yet, each with its parts: Body, the four wheels, BOTTOM and Spline. It finds CAR SURFACE as ground too. Missing parts show in orange and each car's line says ready or what is missing.
+- Add selection as a car: for a car without a BODY name. Select it (its group, or body and wheels) first; wheels inside are found by name.
+- Fix a part: drag it onto another part and the two swap (in one car or between cars; dropped on a car's line, it swaps with the same part of that car). Or select the part and press Pick from scene for the selected part. Picking one part of a closed group picks the whole wheel group. Clear part empties it, Remove car takes the car off the list, and double-clicking a part selects it in the scene.
+- An empty BOTTOM is made under the middle of the car at build, on its lowest point; move it up or down later if the car sits too low or high. An empty Spline gets a straight 30 m one.
 
 ### Mode
 
 - Simple (spline only): the car rides the spline at the BOTTOM height, pitched along it. No ground, steering or bank.
 - Body (BOTTOM): the car sits on the ground under the BOTTOM helper, tilted to the surface.
-- Per wheel (4 wheels): each tyre finds the ground under it, as a round, wide tyre, so it rolls up kerbs instead of jumping. This gives the best result over kerbs and bumps.
+- Per wheel (4 wheels): cars without four wheels or ground are built in Body mode. Each tyre finds the ground under it, as a round, wide tyre, so it rolls up kerbs instead of jumping. This gives the best result over kerbs and bumps.
 
 ### Ground
 
@@ -78,18 +79,10 @@ A short version of this guide in a pop-up.
 - Ray start above spline: how far above the spline the tool looks down for ground. Keep it above the highest bump but below any bridge the car drives under.
 - Add selected, Remove, Clear: change the list.
 
-### BOTTOM
-
-The BOTTOM helper marks the point of the car that sits on the road. Create at car bottom puts one under the middle of the car, on its lowest point. Or pick BOTTOM uses a helper you made. Move it up or down if the car sits too low or high.
-
-### Wheels (front pair steers)
+### Options (all cars)
 
 - Wheel centre: Pivot point, or Tyre centre (the middle of the tyre's box, if your pivots are not centred).
-- Car front faces (world): only used when the front wheels are not picked.
-- Front left, Front right, Rear left, Rear right: pick each wheel. Picking one part of a closed group picks the whole wheel group.
-
-### Options
-
+- Car front faces (world): only used when the front wheels are missing.
 - Look ahead: how far ahead along the spline the steering aims.
 - Max steer (deg): the furthest the front wheels turn.
 - Bank (deg per g): how far the body leans in a turn.
@@ -97,7 +90,8 @@ The BOTTOM helper marks the point of the car that sits on the road. Create at ca
 
 ### Build, Refresh, Remove
 
-- Build rig: builds the rig. Undo works.
+- Build selected car: builds the car selected in the list (or the car of the selected part). Undo works.
+- Build all cars: builds every car in the list not built yet. Each car's line then says built, or why not.
 - Refresh selected rig: rebuilds the selected rig from the same car, spline and ground, keeping every setting and your Progress keys. Use it after editing the car.
 - Remove selected rig: takes the rig off and puts the car back where it was, in its old groups and on its old layers. Cameras you added stay.
 

@@ -21,9 +21,9 @@ category:"V1_Scripts"
 toolTip:"V1 - Simple Car Rig"
 buttonText:"SCR"
 (
-	global MaxCarRig_UI, MaxCarRig_Cars, MaxCarRig_Change, MaxCarRig_Bake, MaxCarRig_Test, MaxCarRig_About, MaxCarRig_Floater
+	global MaxCarRig_UI, MaxCarRig_Change, MaxCarRig_Bake, MaxCarRig_Test, MaxCarRig_About, MaxCarRig_Floater
 
-	rollout MaxCarRig_UI "One car: set up and build" width:540
+	rollout MaxCarRig_UI "Cars: detect and build" width:540
 	(
 		-- PART 1. Tool state: what the dialog has picked so far.
 		local carNodes = #(), groundList = #(), wheelNodes = #(undefined, undefined, undefined, undefined)
@@ -1697,18 +1697,23 @@ ca.metre = units.decodeValue "1m"
 		dotNetControl lblBrand "System.Windows.Forms.Label" width:514 height:20
 		dotNetControl lblTitle "System.Windows.Forms.Label" width:514 height:30 offset:[0,-5]
 		button btnGuide "Setup guide" width:514 height:26
-		group "Car and path"
+		-- Cars: Auto detect lists every car not rigged yet, each with its parts. Fix a part by dragging it onto
+		-- another (the two swap) or by picking it in the scene, then build the selected car or all of them.
+		group "Cars"
 		(
-			button btnAuto "Auto detect by name" width:250 height:30 across:2 tooltip:"Several cars: give each car's parts one prefix (RED_BODY, RED_FRONT_LEFT, RED_CAR_PATH) or one number (BODY_2, FRONT_LEFT_2). Select a car first to pick it."
-			button btnCar "Use selection as car" width:250 height:30
-			label lblCar "No car set" align:#left across:2
-			pickbutton pbPath "Pick spline" filter:shapeFilt autoDisplay:true width:250 height:26
+			button btnAuto "Auto detect cars" width:330 height:34 across:2 \
+				tooltip:"Finds every car not rigged yet by name. Several cars: give each car's parts one prefix (RED_BODY, RED_FRONT_LEFT, RED_CAR_PATH) or one number (BODY_2, FRONT_LEFT_2, CAR_PATH_2)."
+			button btnCar "Add selection as a car" width:170 height:34
+			dotNetControl tv "System.Windows.Forms.TreeView" width:514 height:250
+			pickbutton pbSlot "Pick from scene for the selected part" width:250 height:26 across:3
+			button btnClearSlot "Clear part" width:120 height:26
+			button btnDelCar "Remove car" width:120 height:26
 		)
 		group "Mode"
 		(
 			radiobuttons rbMode labels:#("Simple (spline only)", "Body (BOTTOM)", "Per wheel (4 wheels)") columns:3 align:#left default:2
 		)
-		group "Ground"
+		group "Ground (all cars)"
 		(
 			radiobuttons rbGround labels:#("Include list", "Exclude list") columns:2 align:#left across:2
 			spinner spRay "Ray start above spline" range:[0, 1e6, 200] type:#worldunits
@@ -1717,29 +1722,18 @@ ca.metre = units.decodeValue "1m"
 			button btnGroundDel "Remove" width:165 height:26
 			button btnGroundClear "Clear" width:165 height:26
 		)
-		group "BOTTOM"
-		(
-			button btnBottomMake "Create at car bottom" width:250 height:26 across:2
-			pickbutton pbBottom "Or pick BOTTOM" autoDisplay:true width:250 height:26
-		)
-		group "Wheels (front pair steers)"
+		group "Options (all cars)"
 		(
 			dropdownlist ddCentre "Wheel centre" items:#("Pivot point", "Tyre centre") width:250 across:2
 			dropdownlist ddFwd "Car front faces (world)" items:#("+X", "-X", "+Y", "-Y") width:250
-			pickbutton pbFL "Front left wheel" autoDisplay:true width:250 height:26 across:2
-			pickbutton pbFR "Front right wheel" autoDisplay:true width:250 height:26
-			pickbutton pbRL "Rear left wheel" autoDisplay:true width:250 height:26 across:2
-			pickbutton pbRR "Rear right wheel" autoDisplay:true width:250 height:26
-		)
-		group "Options"
-		(
 			spinner spAhead "Look ahead" range:[0, 1e6, 100] type:#worldunits across:3
 			spinner spSteer "Max steer (deg)" range:[0, 89, 35]
 			spinner spBank "Bank (deg per g)" range:[-500, 500, 70]
 		)
-		checkbox cbRigLayer "Put the rig and car on their own layer (untick to leave them where they are)" checked:true
-		-- Build is the main action: full width and tallest. Refresh and Remove sit under it, smaller.
-		button btnBuild "Build rig" width:514 height:46 offset:[0,6]
+		checkbox cbRigLayer "Put each rig and car on their own layer (untick to leave them where they are)" checked:true
+		-- Build is the main action: full width and tallest. The rest sit under it, smaller.
+		button btnBuild "Build selected car" width:514 height:46 offset:[0,6]
+		button btnBuildAll "Build all cars" width:514 height:30
 		button btnRefresh "Refresh selected rig" width:250 height:30 across:2
 		button btnRemove "Remove selected rig" width:250 height:30
 		-- PART 7. Rig records and watchers.
@@ -1879,7 +1873,7 @@ ca.metre = units.decodeValue "1m"
 		fn refreshUI = (
 			local full = rbMode.state > 1
 			for c in #(rbGround, lbGround, btnGroundAdd, btnGroundDel, btnGroundClear, spRay, ddCentre, \
-				pbFL, pbFR, pbRL, pbRR, spAhead, spSteer, spBank) do c.enabled = full
+				spAhead, spSteer, spBank) do c.enabled = full
 			lbGround.items = for g in groundList where isValidNode g collect g.name
 		)
 		-- Fills the Change a built rig group from the rig it is following.
@@ -1937,6 +1931,12 @@ ca.metre = units.decodeValue "1m"
 			lblTitle.Font = dotNetObject "System.Drawing.Font" "Georgia" 15 fontStyle.Regular
 			lblTitle.Text = "Simple Car Rig"
 			spAhead.value = units.decodeValue "4m"
+			tv.AllowDrop = true
+			tv.HideSelection = false
+			tv.ItemHeight = 22
+			tv.Font = dotNetObject "System.Drawing.Font" "Segoe UI" 9
+			try (tv.BackColor = uiColour #window; tv.ForeColor = uiColour #windowText) catch (
+				try (tv.BackColor = uiColour #background; tv.ForeColor = uiColour #text) catch ())
 			logLine ("Opened tool v" + toolVersion + ". Max version " + ((maxVersion())[1] as string) + ", log: " + logPath)
 			refreshUI()
 		)
@@ -1993,12 +1993,6 @@ ca.metre = units.decodeValue "1m"
 			carNodes = #()
 			wheelNodes = #(undefined, undefined, undefined, undefined)
 			bottomNode = undefined
-			lblCar.text = "No car set"
-			pbBottom.text = "Or pick BOTTOM"
-			pbFL.text = "Front left wheel"
-			pbFR.text = "Front right wheel"
-			pbRL.text = "Rear left wheel"
-			pbRR.text = "Rear right wheel"
 		)
 
 		on btnGuide pressed do messageBox ( \
@@ -2008,14 +2002,15 @@ ca.metre = units.decodeValue "1m"
 			"    CAR PATH = the spline to drive along\n" + \
 			"    CAR SURFACE = the road or ground (CAR SURFACE001, CAR SURFACE Kerb... all count)\n" + \
 			"    Several cars: one prefix per car (RED_BODY, RED_FRONT_LEFT, RED_CAR_PATH) or one\n" + \
-			"    number per car (BODY_2, FRONT_LEFT_2, CAR_PATH_2). Then use the Several cars panel.\n\n" + \
+			"    number per car (BODY_2, FRONT_LEFT_2, CAR_PATH_2).\n\n" + \
 			"2. Put each wheel's pivot in its centre:\n" + \
 			"    Hierarchy > Affect Pivot Only > Center to Object.\n\n" + \
-			"3. Press Auto detect by name, or select the car and press Use selection as car\n" + \
-			"    (wheels inside a grouped car are found by name). Check what it found.\n\n" + \
-			"4. Pick a mode. Per wheel follows kerbs and bumps best. Create at car bottom makes BOTTOM.\n\n" + \
-			"5. Press Build rig. No spline or ground yet? It still builds: a straight 30 m\n" + \
-			"    spline is made and the car rides on it. Set the real ones later on the rig.\n\n" + \
+			"3. Press Auto detect cars. Every car not rigged yet is listed with its parts. Fix a part\n" + \
+			"    by dragging it onto another (they swap) or select it and Pick from scene.\n" + \
+			"    A car with no BODY name: select it and press Add selection as a car.\n\n" + \
+			"4. Pick a mode. Per wheel follows kerbs and bumps best (cars without 4 wheels use Body).\n\n" + \
+			"5. Press Build selected car or Build all cars. No spline? A straight 30 m one is made.\n" + \
+			"    No BOTTOM? It is made under the car. Set the real spline later on the rig.\n\n" + \
 			"6. Select the rig rectangle. Its Car Rig modifier has the settings:\n" + \
 			"    drive and speed: Progress, Path smoothing %, Set run from speed\n" + \
 			"    ground and spline: add or remove ground, Pick new spline, Show helpers\n" + \
@@ -2037,14 +2032,13 @@ ca.metre = units.decodeValue "1m"
 		-- cars, so each car drives the spline it sits on). Returns #(found, missing) for the report.
 		fn detectCar sel nearestPath:false newBottom:true = (
 			local body, w, surf, surfs, found = #(), missing = #(), i, bb, centre, used, d, best, key
-			local pbs = #(pbFL, pbFR, pbRL, pbRR), cornerNames = #("FL", "FR", "RL", "RR"), pathTags = #("CAR_PATH", "PATH")
+			local cornerNames = #("FL", "FR", "RL", "RR"), pathTags = #("CAR_PATH", "PATH")
 
 			resetCar()
 			body = findTagged #("BODY", "CAR_BODY") pool:sel
 			key = if body == undefined then undefined else carKey body #("BODY", "CAR_BODY")
 			if body != undefined then (
 				carNodes = withDescendants #(body)
-				lblCar.text = carNodes.count as string + " object(s): " + body.name
 				append found ("car " + body.name + " (" + carNodes.count as string + " parts)")
 			) else append missing "BODY"
 
@@ -2054,7 +2048,6 @@ ca.metre = units.decodeValue "1m"
 				w = findTagged wheelTags[i] pool:carNodes centre:centre key:key
 				if w != undefined then (
 					wheelNodes[i] = w
-					pbs[i].object = w
 					append found (cornerNames[i] + " " + w.name)
 				) else append missing wheelTags[i][1]
 			)
@@ -2076,7 +2069,6 @@ ca.metre = units.decodeValue "1m"
 			if w == undefined do w = findTagged pathTags
 			if w != undefined and shapeFilt w then (
 				pathShape = w
-				pbPath.object = w
 				append found ("path " + w.name)
 			) else append missing "CAR PATH"
 
@@ -2100,7 +2092,6 @@ ca.metre = units.decodeValue "1m"
 			if w == undefined and carNodes.count > 0 and newBottom do undo "Create BOTTOM" on (w = makeBottom carNodes)
 			if w != undefined do (
 				bottomNode = w
-				pbBottom.object = w
 				append found ("BOTTOM " + w.name)
 			)
 
@@ -2110,11 +2101,6 @@ ca.metre = units.decodeValue "1m"
 			refreshUI()
 			logLine ("Auto detect. Found: " + listText found + " | missing: " + listText missing)
 			#(found, missing)
-		)
-		on btnAuto pressed do (
-			-- With several cars, select the one to rig first (any part of it); otherwise the first car not yet rigged.
-			local r = detectCar (withDescendants (for o in selection collect o))
-			messageBox ("Found:\n" + listText r[1] + (if r[2].count > 0 then ("\n\nNot found: " + listText r[2]) else "")) title:"Car Rig"
 		)
 
 		-- Bakes a copy: instance copies of every car part (geometry shared, so they stay light), keyed on every
@@ -2272,26 +2258,6 @@ ca.metre = units.decodeValue "1m"
 			)
 		)
 
-		on btnCar pressed do (
-			local inside, w, i, pbs = #(pbFL, pbFR, pbRL, pbRR)
-			resetCar()
-			carNodes = for o in selection collect o
-			inside = withDescendants carNodes
-			for i = 1 to 4 do (
-				w = (for n in inside where carKey n wheelTags[i] != undefined collect n)[1]
-				if w != undefined do (
-					wheelNodes[i] = w
-					pbs[i].object = w
-					logLine ("Wheel " + i as string + " found inside the car: " + w.name)
-				)
-			)
-			lblCar.text = if carNodes.count == 0 then "No car set" else (carNodes.count as string + " object(s): " + carNodes[1].name)
-			logLine ("Car set: " + names carNodes)
-		)
-		on pbPath picked o do (
-			pathShape = o
-			logLine ("Path: " + o.name)
-		)
 		on btnGroundAdd pressed do (
 			-- The car is usually still selected here; skip its parts so it never becomes its own ground.
 			local carAll = withDescendants (for n in carNodes where isValidNode n collect n)
@@ -2421,25 +2387,6 @@ ca.metre = units.decodeValue "1m"
 		fn openLog = (
 			if doesFileExist logPath then shellLaunch logPath "" else messageBox ("No log yet: " + logPath) title:"Car Rig"
 		)
-		on btnBottomMake pressed do (
-			carNodes = for n in carNodes where isValidNode n collect n
-			if carNodes.count == 0 then messageBox "Set the car first." title:"Car Rig"
-			else (
-				undo "Create BOTTOM" on (bottomNode = makeBottom carNodes)
-				pbBottom.object = bottomNode
-				select bottomNode
-				logLine ("BOTTOM created: " + bottomNode.name + " at " + bottomNode.pos as string)
-			)
-		)
-		on pbBottom picked o do (
-			bottomNode = o
-			logLine ("BOTTOM picked: " + o.name)
-		)
-		on pbFL picked o do (wheelNodes[1] = partOf o; pbFL.object = wheelNodes[1]; logLine ("Wheel FL: picked " + o.name + ", using " + wheelNodes[1].name))
-		on pbFR picked o do (wheelNodes[2] = partOf o; pbFR.object = wheelNodes[2]; logLine ("Wheel FR: picked " + o.name + ", using " + wheelNodes[2].name))
-		on pbRL picked o do (wheelNodes[3] = partOf o; pbRL.object = wheelNodes[3]; logLine ("Wheel RL: picked " + o.name + ", using " + wheelNodes[3].name))
-		on pbRR picked o do (wheelNodes[4] = partOf o; pbRR.object = wheelNodes[4]; logLine ("Wheel RR: picked " + o.name + ", using " + wheelNodes[4].name))
-
 		-- Builds a rig from what the dialog holds. Returns #(rig root or undefined, error text or undefined).
 		-- batch: errors go to the log and the result instead of a message box (Build all cars reports them once).
 		fn buildCurrent batch:false = (
@@ -2461,7 +2408,7 @@ ca.metre = units.decodeValue "1m"
 			)
 
 			local err = case of (
-				(carNodes.count == 0): "Set the car first: select it and press Use selection as car."
+				(carNodes.count == 0): "This car has no body. Pick one in the list (Body), or select the car and press Add selection as a car."
 				(not isValidNode bottomNode): "Create or pick the BOTTOM helper."
 				(findItem carAll bottomNode != 0): "BOTTOM must not be part of the car."
 				(isValidNode pathShape and inRig pathShape): "The spline is linked under a rigged car. Unlink it (or pick another spline): a rig cannot drive along something that moves with a rig."
@@ -2522,7 +2469,6 @@ ca.metre = units.decodeValue "1m"
 							addKnot pathShape 1 #corner #line fwdTm.row4
 							addKnot pathShape 1 #corner #line (fwdTm.row4 + fwdTm.row1 * (units.decodeValue "30m"))
 							updateShape pathShape
-							pbPath.object = pathShape
 							logLine ("  no spline picked: made " + pathShape.name)
 						)
 						if grounds.count == 0 do logLine "  no ground: the car rides on the spline until ground is added"
@@ -2535,7 +2481,7 @@ ca.metre = units.decodeValue "1m"
 						logLine ("  built: " + root.name + ", children: " + names (withDescendants #(root)))
 						-- Ready for the next car. A spline made just for this car is forgotten too.
 						resetCar()
-						if madePath do (pathShape = undefined; pbPath.text = "Pick spline")
+						if madePath do pathShape = undefined
 					)
 					catch (
 						root = undefined
@@ -2547,38 +2493,206 @@ ca.metre = units.decodeValue "1m"
 			)
 			#(root, failed)
 		)
-		on btnBuild pressed do buildCurrent()
 
-		-- Several cars. The Several cars window (MaxCarRig_Cars, below) lists each car as slots
-		-- #(body, FL, FR, RL, RR, BOTTOM, spline) and builds them through these.
+		-- The car list. carList[i] = #(slots, status, parts): slots #(body, FL, FR, RL, RR, BOTTOM, spline);
+		-- status "" until built or failed; parts = the car's objects when it was added from a selection (else the
+		-- body and everything inside it).
+		local carList = #(), dragTag = undefined, builtNow = #()
+		local slotNames = #("Body", "Front left", "Front right", "Rear left", "Rear right", "BOTTOM", "Spline")
 		-- Every car in the scene with a BODY name (BODY, RED_BODY, BODY_2...) not rigged yet; a BODY inside
 		-- another BODY is part of that car.
 		fn findBodies = (
 			local bodies = for n in objects where carKey n #("BODY", "CAR_BODY") != undefined and not inRig n collect n
 			for b in bodies where (for o in bodies where o != b and findItem (withDescendants #(o)) b != 0 collect o).count == 0 collect b
 		)
-		-- One car's slots, found as Auto detect would (no BOTTOM is made yet: Build makes it if the slot is empty).
+		-- One car's slots, found by name. No BOTTOM is made yet: Build makes it if the slot is empty.
 		fn detectSlots body = (
+			local sl
 			pathShape = undefined
 			detectCar (withDescendants #(body)) nearestPath:true newBottom:false
-			#(body) + (for w in wheelNodes collect w) + #(bottomNode, pathShape)
+			sl = #(body, wheelNodes[1], wheelNodes[2], wheelNodes[3], wheelNodes[4], bottomNode, pathShape)
+			logLine ("  car " + body.name + ": " + names sl)
+			sl
 		)
-		-- Builds one car from its slots. Returns #(rig root or undefined, error text or undefined).
-		fn buildFromSlots sl = (
-			local r
+		fn dnColour r g b = (dotNetClass "System.Drawing.Color").FromArgb r g b
+		-- The selected list entry as #(car) or #(car, part), or undefined.
+		fn chosen = (
+			local n = tv.SelectedNode
+			if n == undefined then undefined else for x in filterString (n.Tag as string) "_" collect (x as integer)
+		)
+		fn isBuilt c = matchPattern carList[c][2] pattern:"built*"
+		fn fillTree = (
+			local tn, sn, sl, miss, n, txt, sel = chosen()
+			tv.BeginUpdate()
+			tv.Nodes.Clear()
+			for c = 1 to carList.count do (
+				sl = carList[c][1]
+				miss = for k = 1 to 5 where not isValidNode sl[k] collect slotNames[k]
+				txt = "Car " + c as string + ":  " + (if isValidNode sl[1] then sl[1].name else "(no body)") + \
+					(if carList[c][3].count > 0 then (" + " + carList[c][3].count as string + " objects") else "") + "   -   " + \
+					(if carList[c][2] != "" then carList[c][2] else if miss.count == 0 then "ready" else ("missing " + listText miss))
+				tn = tv.Nodes.Add txt
+				tn.Tag = c as string
+				if isBuilt c then tn.ForeColor = dnColour 140 140 140
+				else if miss.count > 0 do tn.ForeColor = dnColour 255 140 60
+				for k = 1 to 7 do (
+					n = sl[k]
+					txt = slotNames[k] + ":  " + (if isValidNode n then n.name else if k == 6 then "(made at build)" else if k == 7 then "(straight 30 m spline made at build)" else "(missing)")
+					sn = tn.Nodes.Add txt
+					sn.Tag = c as string + "_" + k as string
+					if isBuilt c then sn.ForeColor = dnColour 140 140 140
+					else if not isValidNode n and k <= 5 do sn.ForeColor = dnColour 255 140 60
+				)
+				-- Built cars fold away; the rest stay open to check.
+				if not isBuilt c do tn.Expand()
+			)
+			tv.EndUpdate()
+			if sel != undefined and sel[1] <= carList.count do
+				tv.SelectedNode = if sel.count > 1 then tv.Nodes.Item[sel[1] - 1].Nodes.Item[sel[2] - 1] else tv.Nodes.Item[sel[1] - 1]
+		)
+		-- A part may sit in one slot only: a later car loses a part an earlier car already has (splines can be shared).
+		fn dedupe = (
+			local seen = #(), sl
+			for c = 1 to carList.count do (
+				sl = carList[c][1]
+				for k = 1 to 6 where isValidNode sl[k] do (
+					if findItem seen sl[k] != 0 then sl[k] = undefined
+					else append seen sl[k]
+				)
+			)
+		)
+		fn canChange c = (
+			if isBuilt c do messageBox ("Car " + c as string + " is already built. Remove its rig to change it.") title:"Car Rig"
+			not isBuilt c
+		)
+		-- Swaps two parts (dragged a onto b). Dropped on a car's own line, it swaps with the same part of that car.
+		fn swapSlots a b = (
+			local t
+			if a != undefined and b != undefined and a.count == 2 do (
+				if b.count == 1 do b = #(b[1], a[2])
+				if (a[1] != b[1] or a[2] != b[2]) and canChange a[1] and canChange b[1] do (
+					t = carList[a[1]][1][a[2]]
+					carList[a[1]][1][a[2]] = carList[b[1]][1][b[2]]
+					carList[b[1]][1][b[2]] = t
+					fillTree()
+				)
+			)
+		)
+		-- Builds one car from its list entry; the result shows on the car's line.
+		fn buildCar c = (
+			local sl = carList[c][1], r, wasMode
+			if isBuilt c or not isValidNode sl[1] do return undefined
 			resetCar()
-			carNodes = if isValidNode sl[1] then withDescendants #(sl[1]) else #()
+			carNodes = if carList[c][3].count > 0 then (for n in carList[c][3] where isValidNode n collect n) else withDescendants #(sl[1])
 			for i = 1 to 4 do wheelNodes[i] = if isValidNode sl[i + 1] then sl[i + 1] else undefined
 			bottomNode = if isValidNode sl[6] then sl[6] else undefined
 			if bottomNode == undefined and carNodes.count > 0 do undo "Create BOTTOM" on (bottomNode = makeBottom carNodes)
+			sl[6] = bottomNode
 			pathShape = if isValidNode sl[7] then sl[7] else undefined
-			if (for w in wheelNodes where w != undefined collect w).count == 4 and groundList.count > 0 then rbMode.state = 3
-			else if rbMode.state == 3 do rbMode.state = 2
+			-- Per wheel needs four wheels and ground: a car without them is built in Body mode.
+			wasMode = rbMode.state
+			if rbMode.state == 3 and ((for w in wheelNodes where w != undefined collect w).count < 4 or groundList.count == 0) do rbMode.state = 2
 			r = buildCurrent batch:true
-			-- buildCurrent forgets the car after a build; the slots keep what was used.
-			if r[1] == undefined do resetCar()
-			r
+			rbMode.state = wasMode
+			carList[c][2] = if r[1] != undefined then ("built " + r[1].name) else ("not built: " + r[2] as string)
+			if r[1] != undefined do append builtNow r[1]
+			resetCar()
 		)
+
+		on btnAuto pressed do (
+			local bodies
+			logLine "Auto detect cars"
+			bodies = findBodies()
+			carList = #()
+			-- The call is in brackets: inside #( ) a bare call with arguments can be misread.
+			for b in bodies do append carList #((detectSlots b), "", #())
+			dedupe()
+			refreshUI()
+			fillTree()
+			if carList.count == 0 do messageBox "No cars found. Name each car's body BODY (RED_BODY, BODY_2... for several cars), or select a car and press Add selection as a car. Cars already rigged are skipped." title:"Car Rig"
+		)
+		-- The selection is one car: wheels inside it are found by name, the rest picked in the list.
+		on btnCar pressed do (
+			local sel = for o in selection collect o, inside, w, sl, tops
+			if sel.count == 0 then messageBox "Select the car (body and wheels, or its group) first." title:"Car Rig"
+			else (
+				inside = withDescendants sel
+				tops = topLevel sel
+				sl = #(tops[1], undefined, undefined, undefined, undefined, undefined, undefined)
+				for i = 1 to 4 do (
+					w = (for n in inside where carKey n wheelTags[i] != undefined collect n)[1]
+					if w != undefined do sl[i + 1] = w
+				)
+				append carList #(sl, "", (if tops.count > 1 then sel else #()))
+				logLine ("Car added from selection: " + names sel)
+				dedupe()
+				fillTree()
+				tv.SelectedNode = tv.Nodes.Item[carList.count - 1]
+			)
+		)
+		on btnDelCar pressed do (
+			local p = chosen()
+			if p != undefined do (deleteItem carList p[1]; fillTree())
+		)
+		on pbSlot picked o do (
+			local p = chosen()
+			if p == undefined or p.count < 2 then messageBox "Select a part in the list first (Body, a wheel, BOTTOM or Spline)." title:"Car Rig"
+			else if p[2] == 7 and not shapeFilt o then messageBox "The Spline part takes a spline." title:"Car Rig"
+			else if inRig o then messageBox (o.name + " is already part of a rig.") title:"Car Rig"
+			else if canChange p[1] do (
+				-- A wheel picked inside a closed group stands for that wheel group.
+				if p[2] >= 2 and p[2] <= 5 do (
+					carNodes = if isValidNode carList[p[1]][1][1] then withDescendants #(carList[p[1]][1][1]) else #()
+					o = partOf o
+				)
+				for c in carList do for k = 1 to 6 where c[1][k] == o do c[1][k] = undefined
+				carList[p[1]][1][p[2]] = o
+				fillTree()
+			)
+		)
+		on btnClearSlot pressed do (
+			local p = chosen()
+			if p != undefined and p.count == 2 and canChange p[1] do (carList[p[1]][1][p[2]] = undefined; fillTree())
+		)
+		-- Drag and drop: the dragged part is remembered here rather than read back from the drag data.
+		on tv ItemDrag s e do (
+			dragTag = for x in filterString (e.Item.Tag as string) "_" collect (x as integer)
+			tv.DoDragDrop e.Item (dotNetClass "System.Windows.Forms.DragDropEffects").Move
+		)
+		on tv DragEnter s e do e.Effect = (dotNetClass "System.Windows.Forms.DragDropEffects").Move
+		on tv DragOver s e do e.Effect = (dotNetClass "System.Windows.Forms.DragDropEffects").Move
+		on tv DragDrop s e do (
+			local t = tv.GetNodeAt (tv.PointToClient (dotNetObject "System.Drawing.Point" e.X e.Y))
+			if t != undefined do swapSlots dragTag (for x in filterString (t.Tag as string) "_" collect (x as integer))
+			dragTag = undefined
+		)
+		on tv NodeMouseDoubleClick s e do (
+			local p = for x in filterString (e.Node.Tag as string) "_" collect (x as integer), n
+			n = carList[p[1]][1][(if p.count == 2 then p[2] else 1)]
+			if isValidNode n do select n
+		)
+		on btnBuild pressed do (
+			local p = chosen()
+			if p == undefined then messageBox (if carList.count == 0 then "Press Auto detect cars first." else "Select a car (or any of its parts) in the list.") title:"Car Rig"
+			else (
+				builtNow = #()
+				buildCar p[1]
+				fillTree()
+				if builtNow.count > 0 then select builtNow else messageBox (carList[p[1]][2] + "\n\nLog: " + logPath) title:"Car Rig"
+			)
+		)
+		on btnBuildAll pressed do (
+			local todo = for c = 1 to carList.count where not isBuilt c and isValidNode carList[c][1][1] collect c
+			if todo.count == 0 then messageBox (if carList.count == 0 then "Press Auto detect cars first." else "Nothing left to build.") title:"Car Rig"
+			else (
+				builtNow = #()
+				for c in todo do buildCar c
+				fillTree()
+				if builtNow.count > 0 do select builtNow
+				messageBox ("Built " + builtNow.count as string + " of " + todo.count as string + ". Cars not built say why in the list; details are in the log.") title:"Car Rig"
+			)
+		)
+
 		-- A camera mount under the rig root, and under it a camera: a new one behind and above the car looking at
 		-- it (camType 1 Standard, 2 V-Ray Physical, 3 3ds Max Physical), an existing camera attached where it
 		-- stands (camTm undefined), or a kept one put back where it was on the car (camTm and tgtTm = its and
@@ -2804,187 +2918,6 @@ ca.metre = units.decodeValue "1m"
 		)
 	)
 
-	-- Several cars: every car found is a branch of the tree with its parts as slots. Drag a part onto another slot
-	-- (in the same car or another one) to swap the two, or select a slot and pick its object in the scene. Then
-	-- build the selected car or all of them; each car shows whether it was built. Building goes through the main
-	-- window (MaxCarRig_UI), with its ground, options and layer settings.
-	rollout MaxCarRig_Cars "Several cars: list, fix, build" width:540
-	(
-		-- cars[i] = #(slots, status). slots: #(body, FL, FR, RL, RR, BOTTOM, spline); status "" until built or failed.
-		local cars = #(), dragTag = undefined, built = #()
-		local slotNames = #("Body", "Front left", "Front right", "Rear left", "Rear right", "BOTTOM", "Spline")
-
-		label lblHelp1 "Detect lists every car not rigged yet. To fix a part, drag it onto another slot" align:#left
-		label lblHelp2 "(the two swap), or select a slot and pick from the scene. Double-click selects it." align:#left
-		button btnDetect "Detect cars" width:134 height:30 across:3
-		button btnAddCar "Add empty car" width:134 height:30
-		button btnDelCar "Remove from list" width:134 height:30
-		dotNetControl tv "System.Windows.Forms.TreeView" width:420 height:360
-		pickbutton pbSlot "Pick from scene for the selected slot" width:280 height:28 across:2
-		button btnClearSlot "Clear slot" width:134 height:28
-		button btnBuildOne "Build selected car" width:420 height:44
-		button btnBuildAll "Build all listed cars" width:420 height:30
-
-		fn dnColour r g b = (dotNetClass "System.Drawing.Color").FromArgb r g b
-		fn joinText items = (
-			local t = ""
-			for i = 1 to items.count do t += (if i > 1 then ", " else "") + items[i]
-			t
-		)
-		-- The selected tree entry as #(car) or #(car, slot), or undefined.
-		fn chosen = (
-			local n = tv.SelectedNode
-			if n == undefined then undefined else for x in filterString (n.Tag as string) "_" collect (x as integer)
-		)
-		fn isBuilt c = cars[c][2] != "" and matchPattern cars[c][2] pattern:"built*"
-		fn fillTree = (
-			local tn, sn, sl, miss, n, txt, sel = chosen()
-			tv.BeginUpdate()
-			tv.Nodes.Clear()
-			for c = 1 to cars.count do (
-				sl = cars[c][1]
-				miss = for k = 1 to 5 where not isValidNode sl[k] collect slotNames[k]
-				txt = "Car " + c as string + ":  " + (if isValidNode sl[1] then sl[1].name else "(no body)") + "   -   " + \
-					(if cars[c][2] != "" then cars[c][2] else if miss.count == 0 then "ready" else ("missing " + joinText miss))
-				tn = tv.Nodes.Add txt
-				tn.Tag = c as string
-				if isBuilt c then tn.ForeColor = dnColour 140 140 140
-				else if miss.count > 0 do tn.ForeColor = dnColour 255 140 60
-				for k = 1 to 7 do (
-					n = sl[k]
-					txt = slotNames[k] + ":  " + (if isValidNode n then n.name else if k == 6 then "(made at build)" else if k == 7 then "(straight 30 m spline made at build)" else "(missing)")
-					sn = tn.Nodes.Add txt
-					sn.Tag = c as string + "_" + k as string
-					if isBuilt c then sn.ForeColor = dnColour 140 140 140
-					else if not isValidNode n and k <= 5 do sn.ForeColor = dnColour 255 140 60
-				)
-				tn.Expand()
-			)
-			tv.EndUpdate()
-			if sel != undefined and sel[1] <= cars.count do
-				tv.SelectedNode = if sel.count > 1 then tv.Nodes.Item[sel[1] - 1].Nodes.Item[sel[2] - 1] else tv.Nodes.Item[sel[1] - 1]
-		)
-		-- A part may sit in one slot only: a later car loses a part an earlier car already has.
-		fn dedupe = (
-			local seen = #()
-			for c in cars do for k = 1 to 6 do (
-				if isValidNode c[1][k] then (if findItem seen c[1][k] != 0 then c[1][k] = undefined else append seen c[1][k])
-			)
-		)
-		fn canChange c = (
-			if isBuilt c do messageBox ("Car " + c as string + " is already built. Remove its rig in the main window to change it.") title:"Car Rig"
-			not isBuilt c
-		)
-		-- Swaps two slots (dragged a onto b). Dropped on a car's own line, it swaps with the same slot of that car.
-		fn swapSlots a b = (
-			local t
-			if a != undefined and b != undefined and a.count == 2 do (
-				if b.count == 1 do b = #(b[1], a[2])
-				if (a[1] != b[1] or a[2] != b[2]) and canChange a[1] and canChange b[1] do (
-					t = cars[a[1]][1][a[2]]
-					cars[a[1]][1][a[2]] = cars[b[1]][1][b[2]]
-					cars[b[1]][1][b[2]] = t
-					fillTree()
-				)
-			)
-		)
-		fn buildCar c = (
-			local r
-			if isValidNode cars[c][1][1] and not isBuilt c do (
-				r = MaxCarRig_UI.buildFromSlots cars[c][1]
-				cars[c][2] = if r[1] != undefined then ("built " + r[1].name) else ("not built: " + r[2] as string)
-				if r[1] != undefined do append built r[1]
-			)
-		)
-
-		-- Detect and Build go through the main window, so it must be open.
-		fn mainOpen = (
-			local ok = MaxCarRig_UI != undefined and MaxCarRig_UI.open
-			if not ok do messageBox "Open the Car Rig tool first (SCR button): this list builds through it." title:"Car Rig"
-			ok
-		)
-		on MaxCarRig_Cars open do (
-			tv.AllowDrop = true
-			tv.HideSelection = false
-			tv.ItemHeight = 22
-			tv.Font = dotNetObject "System.Drawing.Font" "Segoe UI" 9
-			-- In Max's own colours, as the main window.
-			try (tv.BackColor = MaxCarRig_UI.uiColour #window; tv.ForeColor = MaxCarRig_UI.uiColour #windowText) catch (
-				try (tv.BackColor = MaxCarRig_UI.uiColour #background; tv.ForeColor = MaxCarRig_UI.uiColour #text) catch ())
-		)
-		on btnDetect pressed do if mainOpen() do (
-			cars = for b in MaxCarRig_UI.findBodies() collect #(MaxCarRig_UI.detectSlots b, "")
-			dedupe()
-			fillTree()
-			if cars.count == 0 do messageBox "No cars found. Each car needs a part named BODY (RED_BODY, BODY_2...), and cars already rigged are skipped. Or press Add empty car and pick its parts." title:"Car Rig"
-		)
-		on btnAddCar pressed do (
-			append cars #(#(undefined, undefined, undefined, undefined, undefined, undefined, undefined), "")
-			fillTree()
-			tv.SelectedNode = tv.Nodes.Item[cars.count - 1].Nodes.Item[0]
-		)
-		on btnDelCar pressed do (
-			local p = chosen()
-			if p != undefined do (deleteItem cars p[1]; fillTree())
-		)
-		on pbSlot picked o do (
-			local p = chosen()
-			if p == undefined or p.count < 2 then messageBox "Select a slot in the list first (Body, a wheel, BOTTOM or Spline)." title:"Car Rig"
-			else if p[2] == 7 and superClassOf o != Shape then messageBox "The Spline slot takes a spline." title:"Car Rig"
-			else if not mainOpen() then ()
-			else if MaxCarRig_UI.inRig o then messageBox (o.name + " is already part of a rig.") title:"Car Rig"
-			else if canChange p[1] do (
-				-- Taken from any other slot it was in, so it is never in two.
-				for c in cars do for k = 1 to 6 where c[1][k] == o do c[1][k] = undefined
-				cars[p[1]][1][p[2]] = o
-				fillTree()
-			)
-		)
-		on btnClearSlot pressed do (
-			local p = chosen()
-			if p != undefined and p.count == 2 and canChange p[1] do (cars[p[1]][1][p[2]] = undefined; fillTree())
-		)
-		-- Drag and drop: the dragged slot is remembered here rather than read back from the drag data.
-		on tv ItemDrag s e do (
-			dragTag = for x in filterString (e.Item.Tag as string) "_" collect (x as integer)
-			tv.DoDragDrop e.Item (dotNetClass "System.Windows.Forms.DragDropEffects").Move
-		)
-		on tv DragEnter s e do e.Effect = (dotNetClass "System.Windows.Forms.DragDropEffects").Move
-		on tv DragOver s e do e.Effect = (dotNetClass "System.Windows.Forms.DragDropEffects").Move
-		on tv DragDrop s e do (
-			local t = tv.GetNodeAt (tv.PointToClient (dotNetObject "System.Drawing.Point" e.X e.Y))
-			if t != undefined do swapSlots dragTag (for x in filterString (t.Tag as string) "_" collect (x as integer))
-			dragTag = undefined
-		)
-		on tv NodeMouseDoubleClick s e do (
-			local p = for x in filterString (e.Node.Tag as string) "_" collect (x as integer), n
-			n = if p.count == 2 then cars[p[1]][1][p[2]] else cars[p[1]][1][1]
-			if isValidNode n do select n
-		)
-		on btnBuildOne pressed do if mainOpen() do (
-			local p = chosen()
-			if p == undefined then messageBox "Select a car (or any of its parts) in the list first." title:"Car Rig"
-			else (
-				built = #()
-				buildCar p[1]
-				fillTree()
-				if built.count > 0 do select built
-			)
-		)
-		on btnBuildAll pressed do if mainOpen() do (
-			local todo = for c = 1 to cars.count where not isBuilt c and isValidNode cars[c][1][1] collect c
-			if todo.count == 0 then messageBox "Nothing to build. Press Detect cars first." title:"Car Rig"
-			else if queryBox ("Build " + todo.count as string + " car(s)?") title:"Car Rig" do (
-				built = #()
-				for c in todo do buildCar c
-				fillTree()
-				if built.count > 0 do select built
-				messageBox ("Built " + built.count as string + " of " + todo.count as string + ". Cars not built show why in the list; details are in the log.") title:"Car Rig"
-			)
-		)
-	)
-
-
 	-- The rest of the tool as folding panels under the main one (all in one floater, see on execute).
 	rollout MaxCarRig_Change "Change a built rig" width:540
 	(
@@ -3079,10 +3012,8 @@ ca.metre = units.decodeValue "1m"
 	-- panel's title to open or close it).
 	on execute do (
 		try (destroyDialog MaxCarRig_UI) catch ()
-		try (destroyDialog MaxCarRig_Cars) catch ()
 		try (closeRolloutFloater MaxCarRig_Floater) catch ()
 		MaxCarRig_Floater = newRolloutFloater "V1 Simple Car Rig 0.26.0" 572 (amin 1100 (sysInfo.desktopSize.y - 120))
-		addRollout MaxCarRig_Cars MaxCarRig_Floater
 		addRollout MaxCarRig_UI MaxCarRig_Floater
 		addRollout MaxCarRig_Change MaxCarRig_Floater rolledUp:true
 		addRollout MaxCarRig_Bake MaxCarRig_Floater rolledUp:true
