@@ -30,18 +30,18 @@ Animating a car by hand means keying the body, four wheels, steering, suspension
 Needs 3ds Max 2017 or newer on Windows.
 
 1. Drag `dist/V1_SimpleCarRig.mzp` onto a 3ds Max viewport. The tool opens, and an SCR button is added under the V1_Scripts category for toolbars and hotkeys.
-2. Name your parts BODY, FRONT_LEFT, FRONT_RIGHT, BACK_LEFT and BACK_RIGHT, the spline CAR PATH and the road CAR SURFACE.
-3. Press Auto detect cars, then Build all cars, and play.
+2. Name your parts BODY, FRONT_LEFT, FRONT_RIGHT, BACK_LEFT and BACK_RIGHT, the spline CAR PATH and the road CAR SURFACE. For several cars, give each car's parts one prefix (RED_BODY, RED_FRONT_LEFT, RED_CAR_PATH) or one number (BODY_2, FRONT_LEFT_2).
+3. Press Auto detect cars. Every car is listed with its parts; fix any part by dragging or picking. Then Build all cars, and play.
 
 That's it. The car drives the spline over the timeline. Select the green `<car>_CarRig` rectangle to change speed, steering, suspension and more on its Car Rig modifier. No spline or ground yet? Build still works: the car rides a straight 30 m spline until you pick the real ones.
 
 ## Why use it
 
-**Believable in minutes.** Auto detect finds the parts by name and makes the BOTTOM helper. Presets for car type, suspension and body look give a good feel before you touch a setting.
+**Believable in minutes.** Auto detect lists every car in the scene with its parts, found by name, and Build all rigs them in one go. Presets for car type, suspension and body look give a good feel before you touch a setting.
 
 **Safe in your scenes.** The rig is a set of script controllers saved in the .max file, so a rigged scene opens and plays on a PC without the tool. Remove puts the car back where it was, on its old layers and in its old groups.
 
-**Fast to play back.** Bake a copy makes a keyed copy of the car on its own layer for smooth viewport playback and render farms, and hides the live rig until you need it again.
+**Fast to play back.** Bake a copy makes a keyed copy of the car on its own layer for smooth viewport playback and render farms, and hides the live rig until you need it again. Bake all rigs for Vantage keys every car for a .vrscene export to Chaos Vantage.
 
 ## Features
 
@@ -54,7 +54,8 @@ That's it. The car drives the spline over the timeline. Select the green `<car>_
 | Body motion | Banks in turns, dives when braking and squats when pulling away, with ease times and maximum angles. |
 | Speed control | Ease in and out, slow on corners (brakes for tight bends at a set g), slow for kerbs and bumps, and path smoothing for a cleaner line through bends. |
 | Cameras | Standard, V-Ray Physical or 3ds Max Physical cameras that ride with the car, with a stabiliser and a level horizon; or attach any camera you already have. |
-| Bake and remove | Bake a keyed copy for smooth playback; Remove puts the car back exactly as it was. |
+| Several cars | One list of every car and its parts; drag or pick to fix a part; build one car or all. Cars can share a spline and road, each with its own settings. New spline for selected rigs moves several at once. |
+| Bake and remove | Bake a keyed copy for smooth playback, or bake every rig to keys for Chaos Vantage (.vrscene); Remove puts the car back exactly as it was. |
 
 ## Privacy
 
@@ -67,6 +68,8 @@ The whole tool is one file, `CarRig.ms`. Its layout is listed at the top of the 
 ```powershell
 powershell -File tools/build-mzp.ps1    # dist\V1_SimpleCarRig.mzp
 ```
+
+After installing a new version, select each rig in old scenes and press Refresh selected rig to give it the new scripts.
 
 `tools/test-scene.ms` builds a test scene at real-world size: a street with a cambered road, a hump, dropped kerbs, a test car named for Auto detect and two paths. It resets the scene, asking you to save first. How the parts fit together is in [docs/systems.md](docs/systems.md), the reasons behind them in [docs/design.md](docs/design.md), and the user guide in [docs/guide.md](docs/guide.md).
 

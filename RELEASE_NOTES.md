@@ -1,3 +1,160 @@
+# V1 Simple Car Rig 0.26.0
+
+## New
+- One Cars panel: Auto detect cars lists every car not rigged yet with its body, four wheels, BOTTOM and spline. Missing parts show in orange.
+- Fix a part by dragging it onto another (the two swap, in one car or between cars) or with Pick from scene. Then Build selected car or Build all cars; each car shows whether it was built and why not.
+- Naming rule for several cars: one prefix per car (RED_BODY, RED_FRONT_LEFT, RED_CAR_PATH) or one number (BODY_2, FRONT_LEFT_2, CAR_PATH_2). Clones (BODY001) work too.
+- Add selection as a car, for a car without a BODY name.
+- New spline for selected rigs: moves several rigs to a spline at once, keeping settings and keys.
+- Bake all rigs for Vantage / .vrscene: keys every car part and rig camera on every frame, as a keyed copy or replacing the rig with keys on the car.
+- Opening the tool offers to rebuild older rigs that use another rigged car as ground.
+
+---
+
+## Changed
+- The tool is one window of folding panels: Cars at the top; Change a built rig, Bake, Testing and About folded underneath.
+- Mode, ground and options apply to every car. A car without four wheels or ground is built in Body mode.
+- Thin logo strip, even spacing and aligned button widths.
+- The single-car pickers (Use selection as car, Pick spline, BOTTOM and wheel buttons) are replaced by the car list. An empty BOTTOM is made at build.
+- Rigs from older versions need Refresh selected rig once to get the new scripts.
+
+---
+
+## Fixed
+- "Call stack overflow" from every Script Controller when two cars used each other as ground. Rig scripts now skip any ground that belongs to a rig.
+- Cars on one spline with different Path smoothing no longer rebuild each other's spline table every frame.
+- More than eight cars with corner slowdown no longer rebuild their speed plans every frame.
+- Auto detect no longer takes another car's parts or BOTTOM. Exclude list never uses other rigged cars or baked copies as ground.
+- Build refuses a spline linked under a rigged car.
+
+---
+
+# V1 Simple Car Rig 0.25.x
+
+## New
+- Rig cameras can be V-Ray Physical or 3ds Max Physical, and any existing camera can be attached to ride with the car (0.25.0).
+
+## Changed
+- CarRig.ms has a contents map, part headers and comments (0.25.1).
+
+---
+
+# V1 Simple Car Rig 0.24.x
+
+## New
+- Rig cameras with a stabiliser and a level horizon (0.24.0).
+
+## Changed
+- Setup guide covers grouped cars, building without spline or ground, fitting tyres and cameras (0.24.1).
+
+## Fixed
+- No brief speed-up mid-bend; steadier steering where spline sections join (0.24.2).
+
+---
+
+# V1 Simple Car Rig 0.23.0
+
+## New
+- Path smoothing %: the car takes a smoother line through bends.
+
+---
+
+# V1 Simple Car Rig 0.22.x
+
+## New
+- The rear axle tracks the spline (no rear slip), Ackermann front steering, and each wheel spins by its own distance (differential).
+
+## Fixed
+- Steering script cut short by a quote inside it (0.22.1).
+
+---
+
+# V1 Simple Car Rig 0.21.0
+
+## New
+- Hand-fit the tyre shapes and BOTTOM, then Update rig from helpers keeps them on every rebuild.
+
+---
+
+# V1 Simple Car Rig 0.20.0
+
+## New
+- Rolling-circle tyre contact: wheels lift smoothly over kerbs without jitter. Collision detail and Lift smoothing settings.
+
+---
+
+# V1 Simple Car Rig 0.19.x
+
+## New
+- Tyre shapes as outline gizmos, and a Show helpers toggle (0.19.0).
+
+## Fixed
+- No wheel jitter on flat ground (0.19.0).
+- Tyre gizmo and ground contact sit on the tyre mesh, not the pivot (0.19.1).
+- Wheels no longer sit into the road: helper scripts go on after every part is linked (0.19.2).
+
+---
+
+# V1 Simple Car Rig 0.18.x
+
+## New
+- Tyre collision cylinders drive the ground contact (0.18.0).
+
+## Fixed
+- Ground rays hit both sides of faces, and start 2 m up in any scene units (0.18.1).
+
+---
+
+# V1 Simple Car Rig 0.17.0
+
+## New
+- Round, wide tyre contact. Slow for kerbs and bumps. The body stays within the suspension travel.
+
+---
+
+# V1 Simple Car Rig 0.16.0
+
+## New
+- Build a rig without a spline or ground, and set them later on the rig.
+
+---
+
+# V1 Simple Car Rig 0.15.0
+
+## New
+- Ground and spline panel on the rig's own Car Rig modifier.
+- Test scene script (tools/test-scene.ms).
+
+---
+
+# V1 Simple Car Rig 0.14.0
+
+## New
+- Grouped cars with nested wheel groups.
+- The body settles on a damped spring over kerbs.
+
+## Changed
+- Remove puts the car back in its original place.
+
+---
+
+# V1 Simple Car Rig 0.13.0
+
+## New
+- Panel to change a built rig's ground objects and spline.
+
+---
+
+# V1 Simple Car Rig 0.12.x
+
+## Changed
+- Set run from speed moves only the last Progress key (0.12.2).
+
+## Fixed
+- Progress keys no longer reset on selection; editing them by hand turns Keep speed off (0.12.1).
+
+---
+
 # V1 Simple Car Rig 0.12.0
 
 ## New
