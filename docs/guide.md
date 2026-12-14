@@ -220,6 +220,18 @@ A live rig works out every frame as you play, so a long road or a detailed groun
 
 The copy goes on its own `<rig>_Baked` layer and the live rig is hidden. To change the drive, unhide the rig, change it, and bake again. Outside a custom range, the copy holds its first and last positions.
 
+### Baking for Chaos Vantage (.vrscene)
+
+Vantage plays the keyed motion in a .vrscene, so bake the rigs to plain keys before exporting:
+
+1. Select the rigs to bake, or select none to bake every visible rig.
+2. Choose Timeline or Custom range.
+3. Tick Replace the rigs with keys if you want no live rig left in the scene (undo brings it back). Leave it off to keep the rig hidden and bake a keyed copy, as Bake a copy does.
+4. Press Bake all rigs for Vantage. Every car part and every rig camera gets a key on every frame.
+5. File > Export > V-Ray scene (.vrscene) with animation on, over the same frames, then open the file in Vantage.
+
+Hidden rigs are not exported, so the copy is what Vantage sees.
+
 ## 10. Removing a rig
 
 Select the rig rectangle and press Remove selected rig. The car goes back to where it was before the rig, with its old parents, groups and layers. Cameras you added stay in the scene.

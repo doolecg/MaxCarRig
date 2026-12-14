@@ -1758,6 +1758,9 @@ ca.metre = units.decodeValue "1m"
 			spinner spBakeFrom "From frame" type:#integer range:[-100000, 100000, 0] enabled:false
 			spinner spBakeTo "To" type:#integer range:[-100000, 100000, 100] enabled:false
 			button btnBake "Bake a copy of the selected rig" width:514 height:30
+			checkbox cbBakeReplace "Replace the rigs with keys on the car itself (no live rig left; undo to get it back)"
+			button btnBakeAll "Bake all rigs for Vantage / .vrscene (selected rigs, or all if none selected)" width:514 height:30 \
+				tooltip:"Keys every car part (and rig cameras) on every frame, so V-Ray scene export and Vantage get plain keyframes, not script controllers."
 		)
 		button btnCheck "Check steering" width:165 height:26 across:3
 		button btnSpeed "Speed test" width:165 height:26
@@ -2214,6 +2217,92 @@ ca.metre = units.decodeValue "1m"
 				escapeEnable = true
 				if cancelled then logLine ("Bake of " + root.name + " cancelled; nothing changed")
 				else logLine ("Baked a copy of " + root.name + ": " + copies.count as string + " parts on layer " + layerName + ", frames " + fromT as string + " to " + toT as string + ". Live rig hidden.")
+			)
+		)
+
+		-- Bake for Vantage: Vantage plays a .vrscene's keyed transforms, so the scripts are taken out of the picture.
+		-- Every car part and rig camera is sampled on every frame first (while the rig still drives it), then keyed:
+		-- on instance copies on a _Baked layer with the rig hidden (as Bake a copy), or with Replace on the car's own
+		-- parts after the rig is removed, which leaves nothing scripted in the scene.
+		on btnBakeAll pressed do (
+			local roots, replace = cbBakeReplace.checked, fromT, toT, frames = #(), cancelled = false, done = #()
+			local all, parts, tms, targets, srcs, copies, lay, depths, order, d, maxD, n, i, k, f, step = 0, steps
+			roots = for o in selection where getUserProp o "MaxCarRig" == true collect o
+			if roots.count == 0 do roots = for o in objects where getUserProp o "MaxCarRig" == true and not o.isHidden collect o
+			fromT = if rbBakeRange.state == 2 then (amin spBakeFrom.value spBakeTo.value) as time else animationRange.start
+			toT = if rbBakeRange.state == 2 then (amax spBakeFrom.value spBakeTo.value) as time else animationRange.end
+			for f = fromT to toT do append frames f
+			if roots.count == 0 then messageBox "No rigs to bake (hidden rigs are already baked)." title:"Car Rig"
+			else if queryBox ("Bake " + roots.count as string + " rig(s), frames " + fromT.frame as integer as string + " to " + toT.frame as integer as string + "?\n\n" + \
+				(if replace then "Replace is on: each rig is removed and its car keeps the motion as keys. Undo brings the rig back." \
+				else "Each car gets a keyed copy on its own layer and the live rig is hidden.")) title:"Car Rig" do (
+				escapeEnable = false
+				steps = roots.count * frames.count * 2
+				progressStart "Baking for Vantage (Esc or Cancel to stop)"
+				undo "Bake rigs for Vantage" on (
+					for root in roots while not cancelled do if isValidNode root do (
+						all = withDescendants #(root)
+						-- Car parts and cameras (with targets) only: no rig helpers, rig root or BOTTOM.
+						parts = for x in all where x != root and getUserProp x "MaxCarRig_helper" != true and not matchPattern x.name pattern:"CarRig_BOTTOM*" collect x
+						tms = for x in parts collect #()
+						for k = 1 to frames.count while not cancelled do (
+							for i = 1 to parts.count do append tms[i] (at time frames[k] parts[i].transform)
+							step += 1
+							if not (progressUpdate (100.0 * step / steps)) or keyboard.escPressed do cancelled = true
+						)
+						if not cancelled do (
+							if replace then (
+								logLine ("Bake for Vantage (replace): " + root.name)
+								removeRig root
+								targets = for x in parts where isValidNode x collect x
+								tms = for i = 1 to parts.count where isValidNode parts[i] collect tms[i]
+							) else (
+								srcs = #()
+								copies = #()
+								maxOps.cloneNodes parts cloneType:#instance actualNodeList:&srcs newNodes:&copies
+								lay = LayerManager.getLayerFromName (root.name + "_Baked")
+								if lay == undefined do lay = LayerManager.newLayerFromName (root.name + "_Baked")
+								for i = 1 to copies.count do (
+									copies[i].name = uniqueName (srcs[i].name + "_baked")
+									if copies[i].parent != undefined and findItem copies copies[i].parent == 0 do copies[i].parent = undefined
+									setUserProp copies[i] "MaxCarRig_baked" true
+									lay.addNode copies[i]
+								)
+								-- cloneNodes may return them in another order: match each copy's samples to its source.
+								tms = for i = 1 to copies.count collect tms[findItem parts srcs[i]]
+								targets = copies
+							)
+							for x in targets do x.transform.controller = prs()
+							-- Parents before children, so each child's key lands relative to an already-keyed parent.
+							depths = for x in targets collect (d = 0; n = x.parent; while n != undefined do (d += 1; n = n.parent); d)
+							maxD = 0
+							for d in depths do maxD = amax maxD d
+							order = #()
+							for d = 0 to maxD do for i = 1 to targets.count where depths[i] == d do append order i
+							with animate on for k = 1 to frames.count while not cancelled do (
+								for i in order do at time frames[k] targets[i].transform = tms[i][k]
+								step += 1
+								if not (progressUpdate (100.0 * step / steps)) or keyboard.escPressed do cancelled = true
+							)
+							if not replace and not cancelled do (
+								for x in withDescendants #(root) do x.isHidden = true
+								n = getUserProp root "MaxCarRig_aim"
+								if n != undefined and isValidNode (maxOps.getNodeByHandle n) do (maxOps.getNodeByHandle n).isHidden = true
+							)
+							append done (targets.count as string + " parts of " + (if isValidNode root then root.name else "a removed rig"))
+						)
+					)
+				)
+				if cancelled do max undo
+				progressEnd()
+				escapeEnable = true
+				watchRigs()
+				if cancelled then (logLine "Bake for Vantage cancelled; nothing changed"; messageBox "Bake cancelled. Nothing changed." title:"Car Rig")
+				else (
+					logLine ("Bake for Vantage done: " + listText done)
+					messageBox ("Baked " + done.count as string + " rig(s) to keys on every frame.\n\nFor Vantage: File > Export > V-Ray scene (.vrscene) with animation on, frames " + \
+						fromT.frame as integer as string + " to " + toT.frame as integer as string + ", then open it in Vantage. Hidden rigs are not exported.") title:"Car Rig"
+				)
 			)
 		)
 
