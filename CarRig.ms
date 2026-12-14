@@ -23,7 +23,7 @@ buttonText:"SCR"
 (
 	global MaxCarRig_UI
 
-	rollout MaxCarRig_UI "V1 Simple Car Rig 0.25.1" width:540
+	rollout MaxCarRig_UI "V1 Simple Car Rig 0.26.0" width:540
 	(
 		-- PART 1. Tool state: what the dialog has picked so far.
 		local carNodes = #(), groundList = #(), wheelNodes = #(undefined, undefined, undefined, undefined)
@@ -48,7 +48,9 @@ buttonText:"SCR"
 	-- a global. lengthInterp re-measures the whole spline on every call (about 100 ms on a long road), and
 	-- the rig asked several times a frame. The table is rebuilt when the spline moves, its knot count changes,
 	-- or its shape changes: a sum of its knots and handles is re-checked at most every 0.2 seconds.
-	global MaxCarRig_splines4
+	-- One table per spline and Path smoothing value, so several cars on one spline with different smoothing
+	-- each keep their own instead of throwing each other's away on every frame.
+	global MaxCarRig_splines5
 	-- Path smoothing: each rig script sets this from its rig before any spline lookup (scripts run one at a
 	-- time), so every part of the rig drives the same smoothed path.
 	global MaxCarRig_sm
@@ -65,15 +67,15 @@ buttonText:"SCR"
 	fn splineTable sp =
 	(
 		local tab, key1, key2, e, pts, lens, tans, ns, i, j, total, steps = 24, fp, turns, a, b, sm, raw, rl, w, ws, acc, h
-		if MaxCarRig_splines4 == undefined do MaxCarRig_splines4 = #()
+		if MaxCarRig_splines5 == undefined do MaxCarRig_splines5 = #()
 		sm = if MaxCarRig_sm == undefined then 0.0 else MaxCarRig_sm
 		key1 = (sp.transform as string) + (sm as string)
 		key2 = numKnots sp 1
-		for i = MaxCarRig_splines4.count to 1 by -1 do
+		for i = MaxCarRig_splines5.count to 1 by -1 do
 		(
-			e = MaxCarRig_splines4[i]
-			if not isValidNode e[1] then deleteItem MaxCarRig_splines4 i
-			else if e[1] == sp do
+			e = MaxCarRig_splines5[i]
+			if not isValidNode e[1] then deleteItem MaxCarRig_splines5 i
+			else if e[1] == sp and e[7] == sm do
 			(
 				if e[2] == key1 and e[3] == key2 then
 				(
@@ -82,10 +84,10 @@ buttonText:"SCR"
 					(
 						fp = splinePrint sp
 						if distance fp e[6] < 0.0001 then (e[5] = timeStamp(); tab = e[4])
-						else deleteItem MaxCarRig_splines4 i
+						else deleteItem MaxCarRig_splines5 i
 					)
 				)
-				else deleteItem MaxCarRig_splines4 i
+				else deleteItem MaxCarRig_splines5 i
 			)
 		)
 		if tab == undefined do
@@ -140,7 +142,7 @@ buttonText:"SCR"
 				append turns (turns[i - 1] + (if (length a) < 0.0001 or (length b) < 0.0001 then 0.0 else (atan2 ((cross a b).z) (dot a b)) * pi / 180.0))
 			)
 			tab = #(pts, lens, amax 0.001 total, tans, turns)
-			append MaxCarRig_splines4 #(sp, key1, key2, tab, timeStamp(), splinePrint sp)
+			append MaxCarRig_splines5 #(sp, key1, key2, tab, timeStamp(), splinePrint sp, sm)
 		)
 		tab
 	)
@@ -179,8 +181,10 @@ buttonText:"SCR"
 	-- keys, never goes faster than each bend allows, brakes for bends at Braking g, and stops at the end of the
 	-- spline (Stop frames). Corner speed is the limit for a bend of Tight radius; gentler bends allow more
 	-- (the same sideways grip). If the car is already slow enough for a bend it keeps its speed.
-	-- The plan (distance travelled at each frame) is built once per setting and kept in a global.
-	global MaxCarRig_plans
+	-- The plan (distance travelled at each frame) is built once per setting and kept in a global, one per rig:
+	-- a rig's new plan replaces its old one, so any number of cars keep theirs (a shared list of 8 made a
+	-- ninth car rebuild every plan on every frame).
+	global MaxCarRig_plans2
 	-- The Progress setting at frame f, as 0..1.
 	fn progAt ca f =
 	(
@@ -198,8 +202,8 @@ buttonText:"SCR"
 		key += (#(tab[3], tab[1].count, ca.easeOn, ca.easeStart, ca.easeStop, ca.cornerSpeed, ca.speedUnit, ca.cornerRadius, ca.brakeG, ca.reverse, frameRate, ca.metre, ca.cornerSlow)) as string
 		bumps = try (if ca.kerbSlow then #(ca.bumpU as array, ca.bumpH as array) else #(#(), #())) catch (#(#(), #()))
 		key += bumps as string
-		if MaxCarRig_plans == undefined do MaxCarRig_plans = #()
-		for e in MaxCarRig_plans where e[1] == sp and e[2] == key do plan = e[3]
+		if MaxCarRig_plans2 == undefined do MaxCarRig_plans2 = #()
+		for e in MaxCarRig_plans2 where e[1] == sp and e[2] == key do plan = e[3]
 		if plan == undefined do
 		(
 			pts = tab[1]
@@ -280,8 +284,8 @@ buttonText:"SCR"
 				append plan[2] s
 				guard += 1
 			)
-			append MaxCarRig_plans #(sp, key, plan)
-			if MaxCarRig_plans.count > 8 do deleteItem MaxCarRig_plans 1
+			for i = MaxCarRig_plans2.count to 1 by -1 where MaxCarRig_plans2[i][4] == ca or not isValidNode MaxCarRig_plans2[i][1] do deleteItem MaxCarRig_plans2 i
+			append MaxCarRig_plans2 #(sp, key, plan, ca)
 		)
 		plan
 	)
@@ -726,7 +730,7 @@ buttonText:"SCR"
 	roll = (amax 0.01 rigCA.maxBank) * (tanh ((bank * ay) / (amax 0.01 rigCA.maxBank))) + dr
 	pitch = (amax 0.01 rigCA.maxPitch) * (tanh ((rigCA.diveSquat * ax) / (amax 0.01 rigCA.maxPitch))) + dp
 	global MaxCarRig_lastBody
-	MaxCarRig_lastBody = #(F, ax, ay, roll, pitch, dh, dp, dr)
+	MaxCarRig_lastBody = #(F, ax, ay, roll, pitch, dh, dp, dr, rig)
 	-- Roll about X, pitch about Y (nose up is negative about Y).
 	out = (rotateXMatrix roll) * (rotateYMatrix (-pitch))
 	out.row4 = rest + [0, 0, dh]
@@ -1206,7 +1210,7 @@ buttonText:"SCR"
 
 		-- PART 4. Small helpers used by the tool (not by the rig scripts).
 
-		local toolVersion = "0.25.1"
+		local toolVersion = "0.26.0"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (
@@ -1261,6 +1265,17 @@ buttonText:"SCR"
 				i += 1
 			)
 			all
+		)
+
+		-- True for anything already hanging under a rig (a rigged car's parts, its BOTTOM), so a second car's
+		-- Auto detect, BOTTOM and ground never take them.
+		fn inRig n = (
+			local p = n.parent, hit = false
+			while p != undefined and not hit do (
+				hit = getUserProp p "MaxCarRig" == true or getUserProp p "MaxCarRig_helper" == true
+				p = p.parent
+			)
+			hit
 		)
 
 		-- A yellow BOTTOM helper under the middle of the car, on its lowest point.
@@ -1823,9 +1838,9 @@ ca.metre = units.decodeValue "1m"
 		-- when the tool opens and when a rig is built or refreshed.
 		fn onSplineChanged sp = (
 			local i, ca, len, oldLen
-			global MaxCarRig_splines4, MaxCarRig_plans, MaxCarRig_lens, MaxCarRig_rigCAs
-			if MaxCarRig_splines4 != undefined do for i = MaxCarRig_splines4.count to 1 by -1 where MaxCarRig_splines4[i][1] == sp do deleteItem MaxCarRig_splines4 i
-			if MaxCarRig_plans != undefined do for i = MaxCarRig_plans.count to 1 by -1 where MaxCarRig_plans[i][1] == sp do deleteItem MaxCarRig_plans i
+			global MaxCarRig_splines5, MaxCarRig_plans2, MaxCarRig_lens, MaxCarRig_rigCAs
+			if MaxCarRig_splines5 != undefined do for i = MaxCarRig_splines5.count to 1 by -1 where MaxCarRig_splines5[i][1] == sp do deleteItem MaxCarRig_splines5 i
+			if MaxCarRig_plans2 != undefined do for i = MaxCarRig_plans2.count to 1 by -1 where MaxCarRig_plans2[i][1] == sp do deleteItem MaxCarRig_plans2 i
 			if MaxCarRig_lens == undefined do MaxCarRig_lens = #()
 			len = curveLength sp 1
 			for e in MaxCarRig_lens where e[1] == sp do (oldLen = e[2]; e[2] = len)
@@ -1946,11 +1961,40 @@ ca.metre = units.decodeValue "1m"
 
 		-- Auto detect finds the parts by name: FRONT_LEFT, FRONT_RIGHT, BACK_LEFT, BACK_RIGHT (or REAR_),
 		-- BODY, CAR PATH and CAR SURFACE. Spaces, dashes and upper or lower case do not matter.
-		fn tagOf n = toUpper (substituteString (substituteString n.name " " "_") "-" "_")
-		fn findTagged tags = (
-			local hit = undefined
-			for n in objects where hit == undefined and findItem tags (tagOf n) != 0 do hit = n
-			hit
+		-- A clone's number is ignored (FRONT_LEFT001, BODY_2), so a copied car is found by the same names.
+		fn rawTag n = toUpper (substituteString (substituteString n.name " " "_") "-" "_")
+		fn tagOf n = (
+			local t = rawTag n, k
+			k = t.count
+			while k > 1 and findString "0123456789" t[k] != undefined do k -= 1
+			while k > 1 and t[k] == "_" do k -= 1
+			substring t 1 k
+		)
+		-- With several cars in the scene: parts already in a rig are skipped, then parts in pool win (the
+		-- selection, or the car found), then exact names over numbered ones, then the nearest to centre.
+		fn findTagged tags pool:#() centre:undefined = (
+			local best = undefined, bestKey, k
+			for n in objects where findItem tags (tagOf n) != 0 and not inRig n do (
+				k = #((if findItem pool n != 0 then 0 else 1), (if findItem tags (rawTag n) != 0 then 0 else 1), (if centre == undefined then 0.0 else distance n.center centre))
+				if best == undefined or k[1] < bestKey[1] or (k[1] == bestKey[1] and (k[2] < bestKey[2] or (k[2] == bestKey[2] and k[3] < bestKey[3]))) do (
+					best = n
+					bestKey = k
+				)
+			)
+			best
+		)
+		-- Forgets the car, its wheels and its BOTTOM, so the next car starts clean (after a build, or before
+		-- Auto detect and Use selection as car). Spline and ground stay: cars often share them.
+		fn resetCar = (
+			carNodes = #()
+			wheelNodes = #(undefined, undefined, undefined, undefined)
+			bottomNode = undefined
+			lblCar.text = "No car set"
+			pbBottom.text = "Or pick BOTTOM"
+			pbFL.text = "Front left wheel"
+			pbFR.text = "Front right wheel"
+			pbRL.text = "Rear left wheel"
+			pbRR.text = "Rear right wheel"
 		)
 
 		on btnGuide pressed do messageBox ( \
@@ -1983,18 +2027,23 @@ ca.metre = units.decodeValue "1m"
 			"Something wrong? Press Open log and send the log.") title:("V1 Simple Car Rig " + toolVersion + " - Setup guide")
 
 		on btnAuto pressed do (
-			local body, w, surf, surfs, found = #(), missing = #(), i
+			local body, w, surf, surfs, found = #(), missing = #(), i, sel, bb, centre, used
 			local pbs = #(pbFL, pbFR, pbRL, pbRR), cornerNames = #("FL", "FR", "RL", "RR")
 
-			body = findTagged #("BODY", "CAR_BODY")
+			resetCar()
+			-- With several cars, select the one to rig first (any part of it); otherwise the first car not yet rigged.
+			sel = withDescendants (for o in selection collect o)
+			body = findTagged #("BODY", "CAR_BODY") pool:sel
 			if body != undefined then (
 				carNodes = withDescendants #(body)
 				lblCar.text = carNodes.count as string + " object(s): " + body.name
 				append found ("car " + body.name + " (" + carNodes.count as string + " parts)")
 			) else append missing "BODY"
 
+			-- Wheels inside this car win, then the nearest to it.
+			centre = if carNodes.count > 0 then (bb = bboxOf carNodes; (bb[1] + bb[2]) / 2) else undefined
 			for i = 1 to 4 do (
-				w = findTagged wheelTags[i]
+				w = findTagged wheelTags[i] pool:carNodes centre:centre
 				if w != undefined then (
 					wheelNodes[i] = w
 					pbs[i].object = w
@@ -2002,7 +2051,12 @@ ca.metre = units.decodeValue "1m"
 				) else append missing wheelTags[i][1]
 			)
 
-			w = findTagged #("CAR_PATH", "PATH")
+			-- A selected spline wins, then one no rig drives yet, then any (cars can share one spline).
+			used = for r in objects where getUserProp r "MaxCarRig" == true and rawProp r "MaxCarRig_inPath" != undefined collect (nodesFrom (rawProp r "MaxCarRig_inPath"))[1]
+			w = undefined
+			for n in objects where w == undefined and shapeFilt n and findItem sel n != 0 and findItem #("CAR_PATH", "PATH") (tagOf n) != 0 do w = n
+			for n in objects where w == undefined and shapeFilt n and findItem used n == 0 and findItem #("CAR_PATH", "PATH") (tagOf n) != 0 do w = n
+			if w == undefined do w = findTagged #("CAR_PATH", "PATH")
 			if w != undefined and shapeFilt w then (
 				pathShape = w
 				pbPath.object = w
@@ -2019,8 +2073,13 @@ ca.metre = units.decodeValue "1m"
 			) else append missing "CAR SURFACE"
 
 			-- BOTTOM is looked up by the tool's own helper name only: cars often have a mesh called "bottom".
+			-- Only a free one under this car counts; another car's BOTTOM is left alone.
 			w = undefined
-			for n in objects where w == undefined and matchPattern n.name pattern:"CarRig_BOTTOM*" and findItem carNodes n == 0 do w = n
+			if carNodes.count > 0 do (
+				bb = bboxOf carNodes
+				for n in objects where w == undefined and matchPattern n.name pattern:"CarRig_BOTTOM*" and findItem carNodes n == 0 and not inRig n \
+					and n.pos.x >= bb[1].x and n.pos.x <= bb[2].x and n.pos.y >= bb[1].y and n.pos.y <= bb[2].y do w = n
+			)
 			if w == undefined and carNodes.count > 0 do undo "Create BOTTOM" on (w = makeBottom carNodes)
 			if w != undefined do (
 				bottomNode = w
@@ -2070,6 +2129,7 @@ ca.metre = units.decodeValue "1m"
 						-- A copy whose parent was not copied (a rig helper) would still follow the rig: unlink it.
 						if copies[i].parent != undefined and findItem copies copies[i].parent == 0 do copies[i].parent = undefined
 						copies[i].transform.controller = prs()
+						setUserProp copies[i] "MaxCarRig_baked" true
 						lay.addNode copies[i]
 					)
 					-- Key parents before children, so each child's key lands relative to an already-keyed parent.
@@ -2104,6 +2164,7 @@ ca.metre = units.decodeValue "1m"
 
 		on btnCar pressed do (
 			local inside, w, i, pbs = #(pbFL, pbFR, pbRL, pbRR)
+			resetCar()
 			carNodes = for o in selection collect o
 			inside = withDescendants carNodes
 			for i = 1 to 4 do (
@@ -2131,6 +2192,7 @@ ca.metre = units.decodeValue "1m"
 				why = case of (
 					(findItem groundList o != 0): undefined
 					(findItem carAll o != 0): "part of the car"
+					(inRig o): "part of a rigged car"
 					(isGroupHead o): undefined
 					(not geoFilt o): "not geometry (" + (classOf o) as string + ")"
 					default: undefined
@@ -2233,10 +2295,13 @@ ca.metre = units.decodeValue "1m"
 				for n in all where matchPattern n.name pattern:"*_CarRig_Susp*" do
 					logLine ("  " + n.name + ": local position " + n.position.controller.value as string + " (z is the suspension height)")
 				for n in all where matchPattern n.name pattern:"*_CarRig_Bank*" do (
+					-- Worked out a frame away and back, so the body maths below come from this rig (every rig
+					-- writes them as it plays).
+					at time (sliderTime + 1f) n.transform
 					rel = n.transform * inverse n.parent.transform
 					logLine ("  " + n.name + ": body tilt " + (rel.rotationpart as eulerAngles) as string + ", offset " + rel.row4 as string)
 				)
-				if MaxCarRig_lastBody != undefined do
+				if MaxCarRig_lastBody != undefined and MaxCarRig_lastBody.count >= 9 and MaxCarRig_lastBody[9] == root do
 					logLine ("  body maths at frame " + MaxCarRig_lastBody[1] as string + ": forward g " + MaxCarRig_lastBody[2] as string + ", sideways g " + MaxCarRig_lastBody[3] as string + ", roll " + MaxCarRig_lastBody[4] as string + ", pitch " + MaxCarRig_lastBody[5] as string + ", ground lag rise/pitch/roll " + MaxCarRig_lastBody[6] as string + " / " + MaxCarRig_lastBody[7] as string + " / " + MaxCarRig_lastBody[8] as string)
 				for n in all where matchPattern n.name pattern:"*_CarRig_Spin*" do
 					logLine ("  " + n.name + ": world X " + n.transform.row1 as string + ", Y " + n.transform.row2 as string + ", Z " + n.transform.row3 as string)
@@ -2266,7 +2331,7 @@ ca.metre = units.decodeValue "1m"
 		on pbRR picked o do (wheelNodes[4] = partOf o; pbRR.object = wheelNodes[4]; logLine ("Wheel RR: picked " + o.name + ", using " + wheelNodes[4].name))
 
 		on btnBuild pressed do (
-			local pivotGap, fc, rc, dirv, fwdUse, tyre
+			local pivotGap, fc, rc, dirv, fwdUse, tyre, madePath = false
 			local mode = rbMode.state
 			carNodes = for n in carNodes where isValidNode n collect n
 			groundList = for n in groundList where isValidNode n collect n
@@ -2279,13 +2344,15 @@ ca.metre = units.decodeValue "1m"
 			local grounds = case of (
 				(mode == 1): #()
 				(rbGround.state == 1): groundList
-				default: for g in geometry where not g.isHidden and findItem groundList g == 0 and findItem carAll g == 0 collect g
+				-- Other rigged cars and baked copies are never ground: a car would ride over the one beside it.
+				default: for g in geometry where not g.isHidden and findItem groundList g == 0 and findItem carAll g == 0 and not inRig g and getUserProp g "MaxCarRig_baked" != true collect g
 			)
 
 			local err = case of (
 				(carNodes.count == 0): "Set the car first: select it and press Use selection as car."
 				(not isValidNode bottomNode): "Create or pick the BOTTOM helper."
 				(findItem carAll bottomNode != 0): "BOTTOM must not be part of the car."
+				(inRig bottomNode): "That BOTTOM belongs to another car's rig. Press Create at car bottom to make one for this car."
 				((for n in carAll where n.parent != undefined and (getUserProp n.parent "MaxCarRig" == true or getUserProp n.parent "MaxCarRig_helper" == true) collect n).count > 0): "This car is already rigged. Remove the rig first."
 				((for g in grounds where findItem carAll g != 0 collect g).count > 0): \
 					("These are both car and ground: " + listText (for g in grounds where findItem carAll g != 0 collect g.name) + \
@@ -2333,7 +2400,8 @@ ca.metre = units.decodeValue "1m"
 						-- No spline yet: a straight 30 m one from the car forwards, so the rig can be built now and
 						-- given its real spline (and ground) later from its modifier. With no ground the car rides
 						-- on the spline.
-						if not isValidNode pathShape do (
+						madePath = not isValidNode pathShape
+						if madePath do (
 							local fwdTm = startFrame bottomNode fwdUse
 							pathShape = SplineShape name:(uniqueName ((topLevel carNodes)[1].name + "_Path")) wirecolor:yellow
 							addNewSpline pathShape
@@ -2351,6 +2419,9 @@ ca.metre = units.decodeValue "1m"
 						watchRigs()
 						select root
 						logLine ("  built: " + root.name + ", children: " + names (withDescendants #(root)))
+						-- Ready for the next car. A spline made just for this car is forgotten too.
+						resetCar()
+						if madePath do (pathShape = undefined; pbPath.text = "Pick spline")
 					)
 					catch (
 						logLine ("  build failed: " + getCurrentException())
@@ -2408,7 +2479,7 @@ ca.metre = units.decodeValue "1m"
 		fn rebuildRig root path grounds = (
 			local ca, saved, keep, cars, oldPath, bottom, wheels, mode, fwdIndex, usePivot, useLayer, newRoot, newCa, c, v
 			local edits = #(undefined, undefined, undefined, undefined), bottomLocal, loc, sc, k, cams = #()
-			global MaxCarRig_grids, MaxCarRig_splines4
+			global MaxCarRig_grids, MaxCarRig_splines5
 			cars = for n in nodesFrom (rawProp root "MaxCarRig_inCars") where isValidNode n collect n
 			oldPath = (nodesFrom (rawProp root "MaxCarRig_inPath"))[1]
 			bottom = (nodesFrom (rawProp root "MaxCarRig_inBottom"))[1]
@@ -2459,7 +2530,7 @@ ca.metre = units.decodeValue "1m"
 						bottom.transform = bottomLocal * (startFrame bottom fwdIndex)
 						-- Fresh spline and ground lookups.
 						MaxCarRig_grids = undefined
-						MaxCarRig_splines4 = undefined
+						MaxCarRig_splines5 = undefined
 						tyreEdits = edits
 						newRoot = buildRig cars path grounds bottom fwdIndex mode spRay.value wheels usePivot spAhead.value spSteer.value spBank.value
 						tyreEdits = undefined
@@ -2523,7 +2594,7 @@ ca.metre = units.decodeValue "1m"
 				path = (nodesFrom (rawProp r "MaxCarRig_inPath"))[1]
 				carAll = withDescendants (for n in nodesFrom (rawProp r "MaxCarRig_inCars") where isValidNode n collect n)
 				case action of (
-					#add: added = for o in withDescendants arg where geoFilt o and not isGroupHead o and findItem grounds o == 0 and findItem carAll o == 0 and getUserProp o "MaxCarRig" != true collect o
+					#add: added = for o in withDescendants arg where geoFilt o and not isGroupHead o and findItem grounds o == 0 and findItem carAll o == 0 and getUserProp o "MaxCarRig" != true and not inRig o collect o
 					#surface: (
 						surfs = for n in objects where matchPattern (tagOf n) pattern:"CAR_SURFACE*" or tagOf n == "SURFACE" collect n
 						added = for g in withDescendants surfs where geoFilt g and findItem grounds g == 0 collect g

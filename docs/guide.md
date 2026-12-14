@@ -1,6 +1,6 @@
 # V1 Simple Car Rig: full guide
 
-This guide takes you from a car model to a finished, baked drive. It covers every button in the tool and every setting on the rig. Version 0.25.1.
+This guide takes you from a car model to a finished, baked drive. It covers every button in the tool and every setting on the rig. Version 0.26.0.
 
 Read this first:
 
@@ -26,6 +26,10 @@ Auto detect finds parts by name. Spaces, dashes and upper or lower case do not m
 - FRONT_LEFT, FRONT_RIGHT, BACK_LEFT, BACK_RIGHT: the wheels. REAR_LEFT, FL, RR and similar short names work too. A wheel can be a group (rim, tyre, brake).
 - CAR PATH: the spline to drive along.
 - CAR SURFACE: the road or ground. Every object whose name starts with CAR SURFACE counts (CAR SURFACE001, CAR SURFACE Kerb and so on), and so does everything inside them.
+
+### Several cars in one scene
+
+Copies of a car keep working: a number on the end of a name is ignored, so BODY001 and FRONT_LEFT001 are found like BODY and FRONT_LEFT. Select any part of the next car, press Auto detect by name, then Build rig. Parts already in a rig are skipped, wheels inside or nearest the car win, and each car gets its own BOTTOM. After each build the tool forgets that car, ready for the next. Cars can share one spline and one road, each with its own speed and settings.
 
 ### Wheel pivots
 
