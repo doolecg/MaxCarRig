@@ -294,9 +294,9 @@ buttonText:"SCR"
 	-- (body, steering, aim, wheel spin) shifts together.
 	fn travelAt sp f ca =
 	(
-		local q, total, plan, k, i, a, off
-		off = try (ca.offFwd / (splineTable sp)[3]) catch (0.0)
-		off + (if ca.cornerSlow or (try (ca.kerbSlow and ca.bumpU.count > 0) catch (false)) then
+		local q, total, plan, k, i, a, fwdShift
+		fwdShift = try (ca.offFwd / (splineTable sp)[3]) catch (0.0)
+		fwdShift + (if ca.cornerSlow or (try (ca.kerbSlow and ca.bumpU.count > 0) catch (false)) then
 		(
 			plan = planTable sp ca
 			k = f - plan[1]
