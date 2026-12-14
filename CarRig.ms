@@ -290,10 +290,13 @@ buttonText:"SCR"
 		plan
 	)
 	-- Travelled fraction (0 to 1) at frame f, with ease in / out, and the corner speed planner when on.
+	-- Forward offset moves the car along the spline by a fixed distance (keyable), so every part of the rig
+	-- (body, steering, aim, wheel spin) shifts together.
 	fn travelAt sp f ca =
 	(
-		local q, total, plan, k, i, a
-		if ca.cornerSlow or (try (ca.kerbSlow and ca.bumpU.count > 0) catch (false)) then
+		local q, total, plan, k, i, a, off
+		off = try (ca.offFwd / (splineTable sp)[3]) catch (0.0)
+		off + (if ca.cornerSlow or (try (ca.kerbSlow and ca.bumpU.count > 0) catch (false)) then
 		(
 			plan = planTable sp ca
 			k = f - plan[1]
@@ -311,8 +314,11 @@ buttonText:"SCR"
 			total = progFrames ca
 			if ca.easeOn and total > 0.0 do q = rampQ q (ca.easeStart / total) (ca.easeStop / total)
 			q
-		)
+		))
 	)
+	-- Side offset (keyable): how far left of the spline the car drives, left of its direction of travel.
+	fn sideOf ca = try (ca.offSide) catch (0.0)
+	fn leftOf d = normalize (cross [0,0,1] [d.x, d.y, 0.0])
 	-- Point and direction at share f (0..1) along the spline's length.
 	fn splineAt sp f =
 	(
@@ -485,7 +491,7 @@ buttonText:"SCR"
 	local offs = #(%OFFSETS%)
 	local tyres = #(%TYRES%)
 	-- All locals up front: Max throws a Bad free thunk error for locals declared in a nested block and read in a loop.
-	local u, p, fwd, y, h, up, guess, hits, w, x, tm, mid, offMid, sa, missed, nh, zs, i
+	local u, p, fwd, y, h, up, guess, hits, w, x, tm, mid, offMid, sa, missed, nh, zs, i, res
 	%RAYFNS%
 	%SPLINEFNS%
 	grounds = for gr in grounds where freeGround gr collect gr
@@ -503,6 +509,7 @@ buttonText:"SCR"
 	p = sa[1]
 	fwd = sa[2]
 	if rigCA.reverse do fwd = -fwd
+	p += (leftOf fwd) * (sideOf rigCA)
 	-- Grip: a real car's rear wheels roll along their line and never slide sideways, so the rear axle sits
 	-- on the spline and the car points along the spline there. The front swings slightly wide in a bend and
 	-- the front wheels steer to match (see the steering script), as on the road. Rigs without rear wheels keep
@@ -513,9 +520,11 @@ buttonText:"SCR"
 		len = (splineTable sp)[3]
 		sa = splineAt sp (wrapU sp (u - dS * rearD / len))
 		fwd = dS * sa[2]
-		p = sa[1] + fwd * rearD
+		p = sa[1] + (leftOf fwd) * (sideOf rigCA) + fwd * rearD
 	)
-	case mode of
+	-- Height offset (keyable) lifts or drops the whole car along its up axis; the wheels move with it (the
+	-- suspension measures the ground as if it were not lifted).
+	res = case mode of
 	(
 		1:
 		(
@@ -561,6 +570,8 @@ buttonText:"SCR"
 			tm
 		)
 	)
+	res.row4 += (normalize res.row3) * (try (rigCA.offZ) catch (0.0))
+	res
 )"
 
 		-- Aim null (Position Script): Look ahead units further along the spline than the car.
@@ -572,7 +583,8 @@ buttonText:"SCR"
 	local u = travelAt sp F rigCA
 	u = if rigCA.reverse then 1.0 - u - a else u + a
 	u = if isClosed sp 1 then (mod ((mod u 1.0) + 1.0) 1.0) else (amax 0.0 (amin 1.0 u))
-	(splineAt sp u)[1]
+	local sa = splineAt sp u
+	sa[1] + (leftOf (if rigCA.reverse then -sa[2] else sa[2])) * (sideOf rigCA)
 )"
 
 		-- Steering (Rotation Script). One instance drives both front wheels, so they always turn together.
@@ -603,7 +615,7 @@ buttonText:"SCR"
 		if (abs kap) > 0.0000001 do
 		(
 			rad = 1.0 / kap
-			dn = rad - side
+			dn = rad - side - (sideOf rigCA)
 			ang = if (abs dn) < 0.001 then (if kap > 0.0 then 90.0 else -90.0) else atan (wb / dn)
 			if ang * kap < 0.0 do ang = if kap > 0.0 then 90.0 else -90.0
 		)
@@ -786,7 +798,7 @@ buttonText:"SCR"
 	%RAYFNS%
 	grounds = for gr in grounds where freeGround gr collect gr
 	tm = rig.transform
-	c = contact * tm
+	c = contact * tm - (normalize tm.row3) * (try (rigCA.offZ) catch (0.0))
 	h = tyreDown grounds c tm.row1 tyreShape.radius (tyreShape.height / 2.0) rayUp rigCA.tyreSteps rigCA.liftSmooth
 	dz = 0.0
 	if h != undefined do dz = dot (h.pos - c) (normalize tm.row3)
@@ -838,6 +850,9 @@ buttonText:"SCR"
 				metre type:#float default:1000.0
 				pathHandle type:#integer default:0
 				pathSmooth type:#float ui:spPathSmooth default:0.0
+				offSide type:#worldUnits ui:spOffSide default:0.0
+				offFwd type:#worldUnits ui:spOffFwd default:0.0
+				offZ type:#worldUnits ui:spOffZ default:0.0
 			)
 			parameters pBank rollout:rBank
 			(
@@ -1010,6 +1025,13 @@ buttonText:"SCR"
 				checkbox cbReverse "Reverse along spline"
 				-- 0 follows the spline exactly; higher takes a smoother line through bends (up to 15 m either way).
 				spinner spPathSmooth "Path smoothing %" range:[0, 100, 0] fieldwidth:64
+				-- Offsets from the spline and the ground; all keyable (Auto Key on, change the value).
+				group "Offset"
+				(
+					spinner spOffSide "Side (left +)" type:#worldunits range:[-1e6, 1e6, 0] fieldwidth:64
+					spinner spOffFwd "Forward" type:#worldunits range:[-1e6, 1e6, 0] fieldwidth:64
+					spinner spOffZ "Height" type:#worldunits range:[-1e6, 1e6, 0] fieldwidth:64
+				)
 				checkbox cbEase "Ease in / out"
 				spinner spEaseStart "Start frames" range:[0, 1000, 40] fieldwidth:64
 				spinner spEaseStop "Stop frames" range:[0, 1000, 40] fieldwidth:64
@@ -1880,7 +1902,7 @@ ca.metre = units.decodeValue "1m"
 		-- Fills the Change a built rig group from the rig it is following.
 		fn showEditRig = (
 			global MaxCarRig_editRoot
-			local r = MaxCarRig_editRoot, lblEdit, lbEditGround
+			local r = MaxCarRig_editRoot, lblEdit, lbEditGround, ca
 			-- The panel's controls live on the Change a built rig panel, which may not be added yet.
 			if MaxCarRig_Change == undefined or not MaxCarRig_Change.open do return undefined
 			lblEdit = MaxCarRig_Change.lblEdit
@@ -1888,6 +1910,12 @@ ca.metre = units.decodeValue "1m"
 			if isValidNode r and getUserProp r "MaxCarRig" == true and rawProp r "MaxCarRig_inCars" != undefined then (
 				lblEdit.text = "Changing: " + r.name + (if getUserProp r "MaxCarRig_inMode" == 1 then "  (Simple mode does not use ground)" else "")
 				lbEditGround.items = for n in nodesFrom (rawProp r "MaxCarRig_inGrounds") where isValidNode n collect n.name
+				ca = rigParams r
+				if ca != undefined do (
+					MaxCarRig_Change.spOffSide.value = try (ca.offSide) catch (0.0)
+					MaxCarRig_Change.spOffFwd.value = try (ca.offFwd) catch (0.0)
+					MaxCarRig_Change.spOffZ.value = try (ca.offZ) catch (0.0)
+				)
 			) else (
 				MaxCarRig_editRoot = undefined
 				lblEdit.text = "No rig selected"
@@ -2771,7 +2799,7 @@ ca.metre = units.decodeValue "1m"
 			else (
 				-- Keep every modifier setting: animated ones as a copy of their controller (keys included).
 				ca = rigParams root
-				keep = #(#progress, #lookAhead, #steerMax, #bank, #rayUp, #spin, #suspension, #travel, #diveSquat, #bankTime, #pitchTime, #startTime, #bodyFollow, #bodyLag, #reverse, #realistic, #maxBank, #maxPitch, #cornerSlow, #cornerSpeed, #cornerRadius, #brakeG, #easeOn, #easeStart, #easeStop, #speedSet, #speedUnit, #carType, #suspType, #lookType, #speedLocked, #kerbSlow, #tyreSteps, #liftSmooth, #pathSmooth, #camStab, #camLevel, #camType)
+				keep = #(#progress, #lookAhead, #steerMax, #bank, #rayUp, #spin, #suspension, #travel, #diveSquat, #bankTime, #pitchTime, #startTime, #bodyFollow, #bodyLag, #reverse, #realistic, #maxBank, #maxPitch, #cornerSlow, #cornerSpeed, #cornerRadius, #brakeG, #easeOn, #easeStart, #easeStop, #speedSet, #speedUnit, #carType, #suspType, #lookType, #speedLocked, #kerbSlow, #tyreSteps, #liftSmooth, #pathSmooth, #camStab, #camLevel, #camType, #offSide, #offFwd, #offZ)
 				saved = #()
 				for n in keep do (
 					c = try (getPropertyController ca (n as string)) catch (undefined)
@@ -2945,6 +2973,29 @@ ca.metre = units.decodeValue "1m"
 			button btnEditSurf "Add CAR SURFACE" width:240 height:26 across:2
 			pickbutton pbEditPath "New spline for selected rigs" filter:isShape width:240 height:26
 		)
+		-- Moves the car off the spline's line and up or down from the ground. Changes every selected rig;
+		-- with Auto Key on it sets a key at the current frame.
+		group "Offset from spline and ground (selected rigs)"
+		(
+			spinner spOffSide "Side (left +)" type:#worldunits range:[-1e6, 1e6, 0] fieldwidth:60 across:3
+			spinner spOffFwd "Forward" type:#worldunits range:[-1e6, 1e6, 0] fieldwidth:60
+			spinner spOffZ "Height" type:#worldunits range:[-1e6, 1e6, 0] fieldwidth:60
+		)
+		fn offsetRigs prop v = (
+			global MaxCarRig_editRoot
+			local roots = for r in selection where getUserProp r "MaxCarRig" == true collect r, ca, old = #()
+			if roots.count == 0 and isValidNode MaxCarRig_editRoot do roots = #(MaxCarRig_editRoot)
+			for r in roots do (
+				ca = MaxCarRig_UI.rigParams r
+				-- Rigs built before 0.26.1 have scripts without offsets until they are refreshed.
+				if findString ((try (r.transform.controller.script) catch ("")) as string) "sideOf" == undefined then append old r.name
+				else if ca != undefined do with animate animButtonState (at time currentTime (setProperty ca prop v))
+			)
+			if old.count > 0 do messageBox ("Press Refresh selected rig first (built with an older version):\n" + MaxCarRig_UI.listText old) title:"Car Rig"
+		)
+		on spOffSide changed v do offsetRigs #offSide v
+		on spOffFwd changed v do offsetRigs #offFwd v
+		on spOffZ changed v do offsetRigs #offZ v
 		on MaxCarRig_Change open do MaxCarRig_UI.showEditRig()
 		on btnEditAdd pressed do (
 			global MaxCarRig_editRoot

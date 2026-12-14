@@ -107,6 +107,7 @@ Select the rig's green rectangle first. The panel then follows that rig, so you 
 
 - Add selected ground, Remove from list, Add CAR SURFACE: change the rig's ground. Each change rebuilds the rig at once.
 - New spline for selected rigs: move every selected rig (or the one shown) to another spline, keeping settings and keys.
+- Offset from spline and ground: Side moves the car left (+) or right (-) of the spline, Forward moves it along the spline, Height lifts or drops it so it sits right on the road. They change every selected rig. With Auto Key on they set a key, so a car can drift across a lane or pull ahead. Rigs built before 0.26.1 need Refresh selected rig first.
 
 ### Bake
 
@@ -155,6 +156,7 @@ The chosen preset stays showing. You can change any value after.
 - Look ahead and Max steer: as in the tool window.
 - Reverse along spline: drive from the last vertex to the first, nose first.
 - Path smoothing %: takes a smoother line through bends, cutting them a little like a real driver. 0 follows the spline exactly.
+- Offset Side, Forward, Height: the same offsets as in the tool's Change a built rig panel. All keyable.
 - Ease in / out, Start frames, Stop frames: the car pulls away from rest and brakes to a stop, still leaving and arriving on your Progress keys.
 - Speed now: the car's speed at the current frame, in km/h and mph.
 - Measure speed: finds the top speed over the run.
