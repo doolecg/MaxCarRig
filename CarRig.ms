@@ -1731,6 +1731,11 @@ ca.metre = units.decodeValue "1m"
 			pickbutton pbSlot "Pick from scene" width:158 height:26 across:3 offset:[0,4] tooltip:"Select a part in the list, then pick its object in the viewport."
 			button btnClearSlot "Clear part" width:158 height:26 offset:[0,4]
 			button btnDelCar "Remove car" width:158 height:26 offset:[0,4]
+			-- BOTTOM is where the car meets the ground: the lowest point of the tyres, centred under the car.
+			pickbutton pbBottom "Set BOTTOM for selected car" width:240 height:26 across:2 \
+				tooltip:"Select the car in the list, then pick the helper (or any object) that marks the bottom of the car."
+			button btnMakeBottom "Make BOTTOM now (then move it)" width:240 height:26 \
+				tooltip:"Makes a BOTTOM helper at the lowest point of the selected car and selects it, so you can move it before building."
 		)
 		group "Mode"
 		(
@@ -2676,6 +2681,38 @@ ca.metre = units.decodeValue "1m"
 			local p = chosen()
 			if p != undefined do (deleteItem carList p[1]; fillTree())
 		)
+		-- BOTTOM must stay free: not part of this car, and not another rig's (the theft guard).
+		fn setBottom c o = (
+			local carAll = if carList[c][3].count > 0 then withDescendants carList[c][3] else if isValidNode carList[c][1][1] then withDescendants #(carList[c][1][1]) else #()
+			if findItem carAll o != 0 then messageBox (o.name + " is part of this car. BOTTOM must be a separate object (a Point helper is best).") title:"Car Rig"
+			else if inRig o then messageBox (o.name + " already belongs to a rig.") title:"Car Rig"
+			else if canChange c do (
+				for e in carList where e[1][6] == o do e[1][6] = undefined
+				carList[c][1][6] = o
+				logLine ("BOTTOM for car " + c as string + ": " + o.name)
+				fillTree()
+			)
+		)
+		on pbBottom picked o do (
+			local p = chosen()
+			if p == undefined then messageBox "Select a car in the list first." title:"Car Rig"
+			else setBottom p[1] o
+		)
+		on btnMakeBottom pressed do (
+			local p = chosen(), c, parts, b
+			if p == undefined then messageBox "Select a car in the list first." title:"Car Rig"
+			else (
+				c = p[1]
+				parts = if carList[c][3].count > 0 then (for n in carList[c][3] where isValidNode n collect n) else if isValidNode carList[c][1][1] then withDescendants #(carList[c][1][1]) else #()
+				parts += for k = 2 to 5 where isValidNode carList[c][1][k] collect carList[c][1][k]
+				if parts.count == 0 then messageBox "This car has no body yet." title:"Car Rig"
+				else if canChange c do (
+					undo "Create BOTTOM" on (b = makeBottom parts)
+					setBottom c b
+					select b
+				)
+			)
+		)
 		on pbSlot picked o do (
 			local p = chosen()
 			if p == undefined or p.count < 2 then messageBox "Select a part in the list first (Body, a wheel, BOTTOM or Spline)." title:"Car Rig"
@@ -2780,7 +2817,7 @@ ca.metre = units.decodeValue "1m"
 		-- Rebuilds a rig with the given spline and ground, keeping every Car Rig modifier setting and the Progress
 		-- keys. The spline and ground are read fresh, so edits to them are picked up. If the spline is swapped and
 		-- Keep speed is on, the Progress keys are stretched to the new spline's length.
-		fn rebuildRig root path grounds = (
+		fn rebuildRig root path grounds newBottom:undefined = (
 			local ca, saved, keep, cars, oldPath, bottom, wheels, mode, fwdIndex, usePivot, useLayer, newRoot, newCa, c, v
 			local edits = #(undefined, undefined, undefined, undefined), bottomLocal, loc, sc, k, cams = #()
 			global MaxCarRig_grids, MaxCarRig_splines5
@@ -2789,6 +2826,8 @@ ca.metre = units.decodeValue "1m"
 			cars = for n in nodesFrom (rawProp root "MaxCarRig_inCars") where isValidNode n collect n
 			oldPath = (nodesFrom (rawProp root "MaxCarRig_inPath"))[1]
 			bottom = (nodesFrom (rawProp root "MaxCarRig_inBottom"))[1]
+			-- A new BOTTOM is taken where it stands now, relative to the rig, like a moved one.
+			if newBottom != undefined do bottom = newBottom
 			wheels = for n in nodesFrom (rawProp root "MaxCarRig_inWheels") collect (if isValidNode n then n else undefined)
 			mode = getUserProp root "MaxCarRig_inMode"
 			fwdIndex = getUserProp root "MaxCarRig_inFwd"
@@ -2820,6 +2859,8 @@ ca.metre = units.decodeValue "1m"
 					)
 				)
 				bottomLocal = bottom.transform * inverse root.transform
+				-- A new BOTTOM keeps its place on the car: measured from the car now, put back once the car is at rest.
+				if newBottom != undefined do bottomLocal = bottom.transform * inverse cars[1].transform
 				-- Cameras on the rig are kept, each at its place on the car.
 				for mt in withDescendants #(root) where getUserProp mt "MaxCarRig_camMount" == true do
 					for cm in mt.children where not isKindOf cm TargetObject do
@@ -2833,7 +2874,7 @@ ca.metre = units.decodeValue "1m"
 					try (
 						removeRig root
 						-- BOTTOM goes where it was moved to on the rig (relative to the car's rest place).
-						bottom.transform = bottomLocal * (startFrame bottom fwdIndex)
+						bottom.transform = if newBottom != undefined then bottomLocal * cars[1].transform else bottomLocal * (startFrame bottom fwdIndex)
 						-- Fresh spline and ground lookups.
 						MaxCarRig_grids = undefined
 						MaxCarRig_splines5 = undefined
@@ -2876,9 +2917,9 @@ ca.metre = units.decodeValue "1m"
 		-- added without losing it. Each change rebuilds the rig at once (as Refresh does) with the new spline or
 		-- ground list.
 		fn rigGrounds r = for n in nodesFrom (rawProp r "MaxCarRig_inGrounds") where isValidNode n collect n
-		fn changeRig r path grounds = (
+		fn changeRig r path grounds newBottom:undefined = (
 			global MaxCarRig_editRoot
-			local newRoot = rebuildRig r path grounds
+			local newRoot = rebuildRig r path grounds newBottom:newBottom
 			if newRoot != undefined do MaxCarRig_editRoot = newRoot
 			showEditRig()
 		)
@@ -2894,7 +2935,7 @@ ca.metre = units.decodeValue "1m"
 			else if action == #attachCam then
 				undo "Attach camera to rig" on (addCamera r arg undefined; select arg)
 			else if rawProp r "MaxCarRig_inCars" == undefined then messageBox "This rig was built with an older version. Remove it and build it once more; after that it can be changed." title:"Car Rig"
-			else if action != #path and getUserProp r "MaxCarRig_inMode" == 1 then messageBox "This rig is in Simple mode, which does not use ground." title:"Car Rig"
+			else if action != #path and action != #bottom and getUserProp r "MaxCarRig_inMode" == 1 then messageBox "This rig is in Simple mode, which does not use ground." title:"Car Rig"
 			else (
 				grounds = rigGrounds r
 				path = (nodesFrom (rawProp r "MaxCarRig_inPath"))[1]
@@ -2907,8 +2948,14 @@ ca.metre = units.decodeValue "1m"
 					)
 					#remove: if arg >= 1 and arg <= grounds.count do (deleteItem grounds arg; added = undefined)
 					#path: (path = arg; added = undefined)
+					#bottom: (
+						added = #()
+						if findItem carAll arg != 0 then messageBox (arg.name + " is part of this car. BOTTOM must be a separate object (a Point helper is best).") title:"Car Rig"
+						else if inRig arg then messageBox (arg.name + " already belongs to a rig.") title:"Car Rig"
+						else changeRig r path grounds newBottom:arg
+					)
 				)
-				case of (
+				if action != #bottom do case of (
 					(added == undefined): changeRig r path grounds
 					(added.count > 0): changeRig r path (grounds + added)
 					(action == #add): messageBox "Nothing to add. Pick ground objects that are not the car, the rig or already in the list." title:"Car Rig"
@@ -2972,6 +3019,8 @@ ca.metre = units.decodeValue "1m"
 			button btnEditDel "Remove from list" width:240 height:26
 			button btnEditSurf "Add CAR SURFACE" width:240 height:26 across:2
 			pickbutton pbEditPath "New spline for selected rigs" filter:isShape width:240 height:26
+			pickbutton pbEditBottom "New BOTTOM for this rig" width:488 height:26 \
+				tooltip:"Place a helper where the car should meet the ground (at the current frame), then pick it. Settings and keys are kept."
 		)
 		-- Moves the car off the spline's line and up or down from the ground. Changes every selected rig;
 		-- with Auto Key on it sets a key at the current frame.
@@ -3005,6 +3054,10 @@ ca.metre = units.decodeValue "1m"
 		on btnEditDel pressed do (
 			global MaxCarRig_editRoot
 			if MaxCarRig_Change.lbEditGround.selection > 0 do MaxCarRig_UI.doChange MaxCarRig_editRoot #remove MaxCarRig_Change.lbEditGround.selection
+		)
+		on pbEditBottom picked o do (
+			global MaxCarRig_editRoot
+			MaxCarRig_UI.doChange MaxCarRig_editRoot #bottom o
 		)
 		on btnEditSurf pressed do (
 			global MaxCarRig_editRoot

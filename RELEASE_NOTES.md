@@ -2,6 +2,7 @@
 
 ## New
 - Offset per rig: Side (left or right of the spline), Forward (along it) and Height (above the ground, wheels move with the body). On the Car Rig modifier and in Change a built rig for every selected rig. All keyable, kept by Refresh and baked. Older rigs need Refresh selected rig first.
+- Set BOTTOM by hand again: Set BOTTOM for selected car and Make BOTTOM now in the Cars panel, and New BOTTOM for this rig in Change a built rig.
 
 ## Fixed
 - Cars added with Add selection as a car were built with no ground and rode on the spline instead of the road. The CAR SURFACE objects are now found for them too, and an empty ground list is filled from those names before every build.
