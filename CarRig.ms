@@ -2233,7 +2233,7 @@ ca.metre = units.decodeValue "1m"
 			toT = if rbBakeRange.state == 2 then (amax spBakeFrom.value spBakeTo.value) as time else animationRange.end
 			for f = fromT to toT do append frames f
 			if roots.count == 0 then messageBox "No rigs to bake (hidden rigs are already baked)." title:"Car Rig"
-			else if queryBox ("Bake " + roots.count as string + " rig(s), frames " + fromT.frame as integer as string + " to " + toT.frame as integer as string + "?\n\n" + \
+			else if queryBox ("Bake " + roots.count as string + " rig(s), frames " + ((fromT.frame as integer) as string) + " to " + ((toT.frame as integer) as string) + "?\n\n" + \
 				(if replace then "Replace is on: each rig is removed and its car keeps the motion as keys. Undo brings the rig back." \
 				else "Each car gets a keyed copy on its own layer and the live rig is hidden.")) title:"Car Rig" do (
 				escapeEnable = false
@@ -2301,7 +2301,7 @@ ca.metre = units.decodeValue "1m"
 				else (
 					logLine ("Bake for Vantage done: " + listText done)
 					messageBox ("Baked " + done.count as string + " rig(s) to keys on every frame.\n\nFor Vantage: File > Export > V-Ray scene (.vrscene) with animation on, frames " + \
-						fromT.frame as integer as string + " to " + toT.frame as integer as string + ", then open it in Vantage. Hidden rigs are not exported.") title:"Car Rig"
+						((fromT.frame as integer) as string) + " to " + ((toT.frame as integer) as string) + ", then open it in Vantage. Hidden rigs are not exported.") title:"Car Rig"
 				)
 			)
 		)
@@ -2835,7 +2835,8 @@ ca.metre = units.decodeValue "1m"
 		-- Every selected rig moves to the new spline (settings and keys kept), or the rig the panel follows.
 		on pbEditPath picked o do (
 			global MaxCarRig_editRoot
-			local roots = for r in selection where getUserProp r "MaxCarRig" == true collect r, done = #()
+			local roots, done = #()
+			roots = for r in selection where getUserProp r "MaxCarRig" == true collect r
 			if roots.count == 0 and isValidNode MaxCarRig_editRoot do roots = #(MaxCarRig_editRoot)
 			if roots.count == 0 then messageBox "Select the rigs first (their ..._CarRig rectangles), then pick the new spline." title:"Car Rig"
 			else (
