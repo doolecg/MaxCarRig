@@ -379,6 +379,20 @@ buttonText:"SCR"
 		)
 		rm
 	)
+	-- False for ground that hangs under a rig (another car's body or wheels). Its place depends on that rig, so
+	-- reading it here made two cars that use each other as ground loop until Max's call stack overflowed.
+	-- Only parents and user properties are read, which never runs another controller.
+	fn freeGround g =
+	(
+		local ok = isValidNode g, p
+		if ok do p = g.parent
+		while ok and p != undefined do
+		(
+			if getUserProp p (#MaxCarRig as string) == true or getUserProp p (#MaxCarRig_helper as string) == true do ok = false
+			p = p.parent
+		)
+		ok
+	)
 	-- The highest ground hit straight below point p (rays start rayUp above it), or undefined.
 	fn castDown grounds p rayUp =
 	(
@@ -474,6 +488,7 @@ buttonText:"SCR"
 	local u, p, fwd, y, h, up, guess, hits, w, x, tm, mid, offMid, sa, missed, nh, zs, i
 	%RAYFNS%
 	%SPLINEFNS%
+	grounds = for gr in grounds where freeGround gr collect gr
 	MaxCarRig_sm = smoothOf rigCA
 	fn frameFrom x z pos =
 	(
@@ -769,6 +784,7 @@ buttonText:"SCR"
 	local contact = %CONTACT%
 	local tm, c, h, dz
 	%RAYFNS%
+	grounds = for gr in grounds where freeGround gr collect gr
 	tm = rig.transform
 	c = contact * tm
 	h = tyreDown grounds c tm.row1 tyreShape.radius (tyreShape.height / 2.0) rayUp rigCA.tyreSteps rigCA.liftSmooth
@@ -2353,6 +2369,7 @@ ca.metre = units.decodeValue "1m"
 				(carNodes.count == 0): "Set the car first: select it and press Use selection as car."
 				(not isValidNode bottomNode): "Create or pick the BOTTOM helper."
 				(findItem carAll bottomNode != 0): "BOTTOM must not be part of the car."
+				(isValidNode pathShape and inRig pathShape): "The spline is linked under a rigged car. Unlink it (or pick another spline): a rig cannot drive along something that moves with a rig."
 				(inRig bottomNode): "That BOTTOM belongs to another car's rig. Press Create at car bottom to make one for this car."
 				((for n in carAll where n.parent != undefined and (getUserProp n.parent "MaxCarRig" == true or getUserProp n.parent "MaxCarRig_helper" == true) collect n).count > 0): "This car is already rigged. Remove the rig first."
 				((for g in grounds where findItem carAll g != 0 collect g).count > 0): \
@@ -2481,6 +2498,8 @@ ca.metre = units.decodeValue "1m"
 			local ca, saved, keep, cars, oldPath, bottom, wheels, mode, fwdIndex, usePivot, useLayer, newRoot, newCa, c, v
 			local edits = #(undefined, undefined, undefined, undefined), bottomLocal, loc, sc, k, cams = #()
 			global MaxCarRig_grids, MaxCarRig_splines5
+			-- Another car is never ground (rigs from before 0.26 could have one, and it made Max loop).
+			grounds = for g in grounds where not inRig g collect g
 			cars = for n in nodesFrom (rawProp root "MaxCarRig_inCars") where isValidNode n collect n
 			oldPath = (nodesFrom (rawProp root "MaxCarRig_inPath"))[1]
 			bottom = (nodesFrom (rawProp root "MaxCarRig_inBottom"))[1]
@@ -2631,6 +2650,20 @@ ca.metre = units.decodeValue "1m"
 			)
 			MaxCarRig_jobTimer.Start()
 		)
+		-- Rigs built before 0.26 could use another rigged car as ground, which loops ("Call stack overflow" from
+		-- every Script Controller). Runs when the tool opens: such rigs are rebuilt (as Refresh does, settings and
+		-- keys kept) without that ground and with the 0.26 scripts.
+		fn repairLoops = (
+			local bad, h
+			bad = for r in objects where getUserProp r "MaxCarRig" == true and (h = rawProp r "MaxCarRig_inGrounds") != undefined and \
+				rawProp r "MaxCarRig_inCars" != undefined and findString ((try (r.transform.controller.script) catch ("")) as string) "freeGround" == undefined and \
+				(for g in nodesFrom h where isValidNode g and inRig g collect g).count > 0 collect r
+			if bad.count > 0 and queryBox (bad.count as string + " car rig(s) use another rigged car as ground, which makes 3ds Max loop (Call stack overflow errors).\n\nRebuild them now without that ground? Settings and keys are kept.") title:"Car Rig" do
+				for r in bad where isValidNode r do (
+					logLine ("Repair loop: " + r.name)
+					rebuildRig r (nodesFrom (rawProp r "MaxCarRig_inPath"))[1] (rigGrounds r)
+				)
+		)
 		on btnEditAdd pressed do (
 			global MaxCarRig_editRoot
 			if selection.count == 0 then messageBox "Select the new ground objects in the viewport first, then press Add selected." title:"Car Rig"
@@ -2663,6 +2696,7 @@ ca.metre = units.decodeValue "1m"
 		createDialog MaxCarRig_UI
 		global MaxCarRig_changeLater
 		MaxCarRig_changeLater = MaxCarRig_UI.queueChange
+		MaxCarRig_UI.repairLoops()
 	)
 )
 
