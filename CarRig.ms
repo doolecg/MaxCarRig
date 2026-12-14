@@ -1680,13 +1680,13 @@ ca.metre = units.decodeValue "1m"
 		-- PART 6. The dialog's controls.
 		dotNetControl lblBrand "System.Windows.Forms.Label" width:514 height:20
 		dotNetControl lblTitle "System.Windows.Forms.Label" width:514 height:30 offset:[0,-5]
-		button btnGuide "Setup guide" width:514
+		button btnGuide "Setup guide" width:514 height:26
 		group "Car and path"
 		(
-			button btnAuto "Auto detect by name" width:250 across:2
-			button btnCar "Use selection as car" width:250
+			button btnAuto "Auto detect by name" width:250 height:30 across:2
+			button btnCar "Use selection as car" width:250 height:30
 			label lblCar "No car set" align:#left across:2
-			pickbutton pbPath "Pick spline" filter:shapeFilt autoDisplay:true width:250
+			pickbutton pbPath "Pick spline" filter:shapeFilt autoDisplay:true width:250 height:26
 		)
 		group "Mode"
 		(
@@ -1697,23 +1697,23 @@ ca.metre = units.decodeValue "1m"
 			radiobuttons rbGround labels:#("Include list", "Exclude list") columns:2 align:#left across:2
 			spinner spRay "Ray start above spline" range:[0, 1e6, 200] type:#worldunits
 			listbox lbGround height:3 width:514
-			button btnGroundAdd "Add selected" across:3 width:165
-			button btnGroundDel "Remove" width:165
-			button btnGroundClear "Clear" width:165
+			button btnGroundAdd "Add selected" across:3 width:165 height:26
+			button btnGroundDel "Remove" width:165 height:26
+			button btnGroundClear "Clear" width:165 height:26
 		)
 		group "BOTTOM"
 		(
-			button btnBottomMake "Create at car bottom" width:250 across:2
-			pickbutton pbBottom "Or pick BOTTOM" autoDisplay:true width:250
+			button btnBottomMake "Create at car bottom" width:250 height:26 across:2
+			pickbutton pbBottom "Or pick BOTTOM" autoDisplay:true width:250 height:26
 		)
 		group "Wheels (front pair steers)"
 		(
 			dropdownlist ddCentre "Wheel centre" items:#("Pivot point", "Tyre centre") width:250 across:2
 			dropdownlist ddFwd "Car front faces (world)" items:#("+X", "-X", "+Y", "-Y") width:250
-			pickbutton pbFL "Front left wheel" autoDisplay:true width:250 across:2
-			pickbutton pbFR "Front right wheel" autoDisplay:true width:250
-			pickbutton pbRL "Rear left wheel" autoDisplay:true width:250 across:2
-			pickbutton pbRR "Rear right wheel" autoDisplay:true width:250
+			pickbutton pbFL "Front left wheel" autoDisplay:true width:250 height:26 across:2
+			pickbutton pbFR "Front right wheel" autoDisplay:true width:250 height:26
+			pickbutton pbRL "Rear left wheel" autoDisplay:true width:250 height:26 across:2
+			pickbutton pbRR "Rear right wheel" autoDisplay:true width:250 height:26
 		)
 		group "Options"
 		(
@@ -1722,28 +1722,29 @@ ca.metre = units.decodeValue "1m"
 			spinner spBank "Bank (deg per g)" range:[-500, 500, 70]
 		)
 		checkbox cbRigLayer "Put the rig and car on their own layer (untick to leave them where they are)" checked:true
-		button btnBuild "Build rig" width:165 height:28 across:3
-		button btnRefresh "Refresh selected rig" width:165 height:28
-		button btnRemove "Remove selected rig" width:165 height:28
+		-- Build is the main action: full width and tallest. Refresh and Remove sit under it, smaller.
+		button btnBuild "Build rig" width:514 height:46 offset:[0,6]
+		button btnRefresh "Refresh selected rig" width:250 height:30 across:2
+		button btnRemove "Remove selected rig" width:250 height:30
 		group "Change a built rig (select its rig rectangle first)"
 		(
 			label lblEdit "No rig selected" align:#left
 			listbox lbEditGround height:3 width:514
-			button btnEditAdd "Add selected" width:122 across:4
-			button btnEditDel "Remove" width:122
-			button btnEditSurf "Add CAR SURFACE" width:122
-			pickbutton pbEditPath "Pick new spline" filter:shapeFilt width:122
+			button btnEditAdd "Add selected ground" width:250 height:26 across:2
+			button btnEditDel "Remove from list" width:250 height:26
+			button btnEditSurf "Add CAR SURFACE" width:250 height:26 across:2
+			pickbutton pbEditPath "Pick new spline" filter:shapeFilt width:250 height:26
 		)
 		group "Bake"
 		(
 			radiobuttons rbBakeRange labels:#("Timeline", "Custom range") columns:2 align:#left across:3
 			spinner spBakeFrom "From frame" type:#integer range:[-100000, 100000, 0] enabled:false
 			spinner spBakeTo "To" type:#integer range:[-100000, 100000, 100] enabled:false
-			button btnBake "Bake a copy of the selected rig" width:514
+			button btnBake "Bake a copy of the selected rig" width:514 height:30
 		)
-		button btnCheck "Check steering (selected rig)" width:165 across:3
-		button btnSpeed "Speed test (selected rig)" width:165
-		button btnLog "Open log" width:165
+		button btnCheck "Check steering" width:165 height:26 across:3
+		button btnSpeed "Speed test" width:165 height:26
+		button btnLog "Open log" width:165 height:26
 		group "About"
 		(
 			label lblA0 "(c) 2026 Visualisation One. All rights reserved." align:#left

@@ -91,7 +91,7 @@ The BOTTOM helper marks the point of the car that sits on the road. Create at ca
 
 Select the rig's green rectangle first. The group then follows that rig, so you can select ground objects without losing it.
 
-- Add selected, Remove, Add CAR SURFACE: change the rig's ground. Each change rebuilds the rig at once.
+- Add selected ground, Remove from list, Add CAR SURFACE: change the rig's ground. Each change rebuilds the rig at once.
 - Pick new spline: move the rig to another spline.
 
 ### Bake
