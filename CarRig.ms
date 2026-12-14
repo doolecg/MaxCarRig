@@ -1226,7 +1226,7 @@ buttonText:"SCR"
 
 		-- PART 4. Small helpers used by the tool (not by the rig scripts).
 
-		local toolVersion = "0.26.0"
+		local toolVersion = "0.26.1"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (
@@ -2028,6 +2028,17 @@ ca.metre = units.decodeValue "1m"
 			"    to where it was before the rig; cameras stay.\n\n" + \
 			"Something wrong? Press Open log and send the log.") title:("V1 Simple Car Rig " + toolVersion + " - Setup guide")
 
+		-- Every object named CAR SURFACE..., CAR SURFACE001, CAR SURFACE_02 and so on, plus everything inside them,
+		-- becomes the ground list (Include). Returns the named objects; an empty result leaves the list alone.
+		fn findSurfaces = (
+			local surfs = for n in objects where (matchPattern (tagOf n) pattern:"CAR_SURFACE*" or tagOf n == "SURFACE") and not inRig n collect n
+			if surfs.count > 0 do (
+				groundList = #()
+				for g in withDescendants surfs where geoFilt g and findItem groundList g == 0 and not inRig g do append groundList g
+				rbGround.state = 1
+			)
+			surfs
+		)
 		-- Finds one car's parts by name and fills the dialog with them. sel: the car to prefer (the selection, or one
 		-- car's BODY for Build all cars). nearestPath: take the CAR PATH whose start is nearest this car (Build all
 		-- cars, so each car drives the spline it sits on). Returns #(found, missing) for the report.
@@ -2073,14 +2084,9 @@ ca.metre = units.decodeValue "1m"
 				append found ("path " + w.name)
 			) else append missing "CAR PATH"
 
-			-- Every object named CAR SURFACE..., CAR SURFACE001, CAR SURFACE_02 and so on, plus everything inside them.
-			surfs = for n in objects where matchPattern (tagOf n) pattern:"CAR_SURFACE*" or tagOf n == "SURFACE" collect n
-			if surfs.count > 0 then (
-				groundList = #()
-				for g in withDescendants surfs where geoFilt g and findItem groundList g == 0 do append groundList g
-				rbGround.state = 1
-				append found ("ground " + names surfs + " (" + groundList.count as string + " meshes)")
-			) else append missing "CAR SURFACE"
+			surfs = findSurfaces()
+			if surfs.count > 0 then append found ("ground " + names surfs + " (" + groundList.count as string + " meshes)")
+			else append missing "CAR SURFACE"
 
 			-- BOTTOM is looked up by the tool's own helper name only: cars often have a mesh called "bottom".
 			-- Only a free one under this car counts; another car's BOTTOM is left alone.
@@ -2590,12 +2596,17 @@ ca.metre = units.decodeValue "1m"
 			if bottomNode == undefined and carNodes.count > 0 do undo "Create BOTTOM" on (bottomNode = makeBottom carNodes)
 			sl[6] = bottomNode
 			pathShape = if isValidNode sl[7] then sl[7] else undefined
+			-- Add selection as a car never looked for CAR SURFACE, so those cars were built with no ground and
+			-- rode on the spline. An empty Include list is filled from the names before every build.
+			if rbGround.state == 1 and groundList.count == 0 do findSurfaces()
 			-- Per wheel needs four wheels and ground: a car without them is built in Body mode.
 			wasMode = rbMode.state
 			if rbMode.state == 3 and ((for w in wheelNodes where w != undefined collect w).count < 4 or groundList.count == 0) do rbMode.state = 2
 			r = buildCurrent batch:true
 			rbMode.state = wasMode
-			carList[c][2] = if r[1] != undefined then ("built " + r[1].name) else ("not built: " + r[2] as string)
+			carList[c][2] = if r[1] == undefined then ("not built: " + r[2] as string) \
+				else if rbMode.state > 1 and rbGround.state == 1 and groundList.count == 0 then ("built " + r[1].name + ", NO GROUND: rides on the spline. Add ground on the rig.") \
+				else ("built " + r[1].name)
 			if r[1] != undefined do append builtNow r[1]
 			resetCar()
 		)
@@ -2625,6 +2636,8 @@ ca.metre = units.decodeValue "1m"
 					if w != undefined do sl[i + 1] = w
 				)
 				append carList #(sl, "", (if tops.count > 1 then sel else #()))
+				if groundList.count == 0 do findSurfaces()
+				refreshUI()
 				logLine ("Car added from selection: " + names sel)
 				dedupe()
 				fillTree()
@@ -3014,7 +3027,7 @@ ca.metre = units.decodeValue "1m"
 	on execute do (
 		try (destroyDialog MaxCarRig_UI) catch ()
 		try (closeRolloutFloater MaxCarRig_Floater) catch ()
-		MaxCarRig_Floater = newRolloutFloater "V1 Simple Car Rig 0.26.0" 572 (amin 1100 (sysInfo.desktopSize.y - 120))
+		MaxCarRig_Floater = newRolloutFloater "V1 Simple Car Rig 0.26.1" 572 (amin 1100 (sysInfo.desktopSize.y - 120))
 		addRollout MaxCarRig_UI MaxCarRig_Floater
 		addRollout MaxCarRig_Change MaxCarRig_Floater rolledUp:true
 		addRollout MaxCarRig_Bake MaxCarRig_Floater rolledUp:true

@@ -1,3 +1,11 @@
+# V1 Simple Car Rig 0.26.1
+
+## Fixed
+- Cars added with Add selection as a car were built with no ground and rode on the spline instead of the road. The CAR SURFACE objects are now found for them too, and an empty ground list is filled from those names before every build.
+- A car built with no ground now says so on its line in the Cars list.
+
+---
+
 # V1 Simple Car Rig 0.26.0
 
 ## New
