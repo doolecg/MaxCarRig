@@ -31,6 +31,8 @@ Auto detect finds parts by name. Spaces, dashes and upper or lower case do not m
 
 Copies of a car keep working: a number on the end of a name is ignored, so BODY001 and FRONT_LEFT001 are found like BODY and FRONT_LEFT. Select any part of the next car, press Auto detect by name, then Build rig. Parts already in a rig are skipped, wheels inside or nearest the car win, and each car gets its own BOTTOM. After each build the tool forgets that car, ready for the next. Cars can share one spline and one road, each with its own speed and settings.
 
+Fastest way: press Build all cars. It rigs every car with a BODY part that is not rigged yet, each on the CAR PATH it sits nearest the start of (or a straight 30 m spline if there is none), and reports what it built. To move cars to another spline later, select their rigs and press New spline for selected rigs: settings and keys are kept.
+
 ### Wheel pivots
 
 Put each wheel's pivot in its centre: select the wheel, Hierarchy panel > Affect Pivot Only > Center to Object. If you would rather not move pivots, set Wheel centre to Tyre centre in the tool (section 3).
@@ -84,6 +86,7 @@ The BOTTOM helper marks the point of the car that sits on the road. Create at ca
 ### Build, Refresh, Remove
 
 - Build rig: builds the rig. Undo works.
+- Build all cars: rigs every car with a BODY part that is not rigged yet, in one go.
 - Refresh selected rig: rebuilds the selected rig from the same car, spline and ground, keeping every setting and your Progress keys. Use it after editing the car.
 - Remove selected rig: takes the rig off and puts the car back where it was, in its old groups and on its old layers. Cameras you added stay.
 
@@ -92,7 +95,7 @@ The BOTTOM helper marks the point of the car that sits on the road. Create at ca
 Select the rig's green rectangle first. The group then follows that rig, so you can select ground objects without losing it.
 
 - Add selected ground, Remove from list, Add CAR SURFACE: change the rig's ground. Each change rebuilds the rig at once.
-- Pick new spline: move the rig to another spline.
+- New spline for selected rigs: move every selected rig (or the one shown) to another spline, keeping settings and keys.
 
 ### Bake
 

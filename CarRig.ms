@@ -1740,6 +1740,7 @@ ca.metre = units.decodeValue "1m"
 		checkbox cbRigLayer "Put the rig and car on their own layer (untick to leave them where they are)" checked:true
 		-- Build is the main action: full width and tallest. Refresh and Remove sit under it, smaller.
 		button btnBuild "Build rig" width:514 height:46 offset:[0,6]
+		button btnBuildAll "Build all cars (every BODY not rigged yet)" width:514 height:30
 		button btnRefresh "Refresh selected rig" width:250 height:30 across:2
 		button btnRemove "Remove selected rig" width:250 height:30
 		group "Change a built rig (select its rig rectangle first)"
@@ -1749,7 +1750,7 @@ ca.metre = units.decodeValue "1m"
 			button btnEditAdd "Add selected ground" width:250 height:26 across:2
 			button btnEditDel "Remove from list" width:250 height:26
 			button btnEditSurf "Add CAR SURFACE" width:250 height:26 across:2
-			pickbutton pbEditPath "Pick new spline" filter:shapeFilt width:250 height:26
+			pickbutton pbEditPath "New spline for selected rigs" filter:shapeFilt width:250 height:26
 		)
 		group "Bake"
 		(
@@ -2043,13 +2044,14 @@ ca.metre = units.decodeValue "1m"
 			"    to where it was before the rig; cameras stay.\n\n" + \
 			"Something wrong? Press Open log and send the log.") title:("V1 Simple Car Rig " + toolVersion + " - Setup guide")
 
-		on btnAuto pressed do (
-			local body, w, surf, surfs, found = #(), missing = #(), i, sel, bb, centre, used
-			local pbs = #(pbFL, pbFR, pbRL, pbRR), cornerNames = #("FL", "FR", "RL", "RR")
+		-- Finds one car's parts by name and fills the dialog with them. sel: the car to prefer (the selection, or one
+		-- car's BODY for Build all cars). nearestPath: take the CAR PATH whose start is nearest this car (Build all
+		-- cars, so each car drives the spline it sits on). Returns #(found, missing) for the report.
+		fn detectCar sel nearestPath:false = (
+			local body, w, surf, surfs, found = #(), missing = #(), i, bb, centre, used, d, best
+			local pbs = #(pbFL, pbFR, pbRL, pbRR), cornerNames = #("FL", "FR", "RL", "RR"), pathTags = #("CAR_PATH", "PATH")
 
 			resetCar()
-			-- With several cars, select the one to rig first (any part of it); otherwise the first car not yet rigged.
-			sel = withDescendants (for o in selection collect o)
 			body = findTagged #("BODY", "CAR_BODY") pool:sel
 			if body != undefined then (
 				carNodes = withDescendants #(body)
@@ -2071,6 +2073,13 @@ ca.metre = units.decodeValue "1m"
 			-- A selected spline wins, then one no rig drives yet, then any (cars can share one spline).
 			used = for r in objects where getUserProp r "MaxCarRig" == true and rawProp r "MaxCarRig_inPath" != undefined collect (nodesFrom (rawProp r "MaxCarRig_inPath"))[1]
 			w = undefined
+			if nearestPath and centre != undefined do (
+				best = 1e30
+				for n in objects where shapeFilt n and findItem pathTags (tagOf n) != 0 and not inRig n do (
+					d = try (distance [centre.x, centre.y, 0] ((in coordsys world getKnotPoint n 1 1) * [1, 1, 0])) catch (1e30)
+					if d < best do (best = d; w = n)
+				)
+			)
 			for n in objects where w == undefined and shapeFilt n and findItem sel n != 0 and findItem #("CAR_PATH", "PATH") (tagOf n) != 0 do w = n
 			for n in objects where w == undefined and shapeFilt n and findItem used n == 0 and findItem #("CAR_PATH", "PATH") (tagOf n) != 0 do w = n
 			if w == undefined do w = findTagged #("CAR_PATH", "PATH")
@@ -2104,10 +2113,17 @@ ca.metre = units.decodeValue "1m"
 				append found ("BOTTOM " + w.name)
 			)
 
-			if (for x in wheelNodes where isValidNode x collect x).count == 4 and groundList.count > 0 do rbMode.state = 3
+			-- Per wheel with four wheels and ground; a car without them cannot use it, so it drops to Body.
+			if (for x in wheelNodes where isValidNode x collect x).count == 4 and groundList.count > 0 then rbMode.state = 3
+			else if rbMode.state == 3 do rbMode.state = 2
 			refreshUI()
 			logLine ("Auto detect. Found: " + listText found + " | missing: " + listText missing)
-			messageBox ("Found:\n" + listText found + (if missing.count > 0 then ("\n\nNot found: " + listText missing) else "")) title:"Car Rig"
+			#(found, missing)
+		)
+		on btnAuto pressed do (
+			-- With several cars, select the one to rig first (any part of it); otherwise the first car not yet rigged.
+			local r = detectCar (withDescendants (for o in selection collect o))
+			messageBox ("Found:\n" + listText r[1] + (if r[2].count > 0 then ("\n\nNot found: " + listText r[2]) else "")) title:"Car Rig"
 		)
 
 		-- Bakes a copy: instance copies of every car part (geometry shared, so they stay light), keyed on every
@@ -2347,8 +2363,10 @@ ca.metre = units.decodeValue "1m"
 		on pbRL picked o do (wheelNodes[3] = partOf o; pbRL.object = wheelNodes[3]; logLine ("Wheel RL: picked " + o.name + ", using " + wheelNodes[3].name))
 		on pbRR picked o do (wheelNodes[4] = partOf o; pbRR.object = wheelNodes[4]; logLine ("Wheel RR: picked " + o.name + ", using " + wheelNodes[4].name))
 
-		on btnBuild pressed do (
-			local pivotGap, fc, rc, dirv, fwdUse, tyre, madePath = false
+		-- Builds a rig from what the dialog holds. Returns #(rig root or undefined, error text or undefined).
+		-- batch: errors go to the log and the result instead of a message box (Build all cars reports them once).
+		fn buildCurrent batch:false = (
+			local pivotGap, fc, rc, dirv, fwdUse, tyre, madePath = false, root = undefined, failed = undefined
 			local mode = rbMode.state
 			carNodes = for n in carNodes where isValidNode n collect n
 			groundList = for n in groundList where isValidNode n collect n
@@ -2410,7 +2428,8 @@ ca.metre = units.decodeValue "1m"
 			)
 			if err != undefined then (
 				logLine ("  stopped: " + err)
-				messageBox err title:"Car Rig"
+				if not batch do messageBox err title:"Car Rig"
+				failed = err
 			)
 			else (
 				undo "Build car rig" on (
@@ -2430,7 +2449,7 @@ ca.metre = units.decodeValue "1m"
 							logLine ("  no spline picked: made " + pathShape.name)
 						)
 						if grounds.count == 0 do logLine "  no ground: the car rides on the spline until ground is added"
-						local root = buildRig carNodes pathShape grounds bottomNode fwdUse mode spRay.value \
+						root = buildRig carNodes pathShape grounds bottomNode fwdUse mode spRay.value \
 							wheels (ddCentre.selection == 1) spAhead.value spSteer.value spBank.value
 						if cbRigLayer.checked do moveToRigLayer root
 						saveBuildInfo root carNodes pathShape grounds bottomNode fwdUse mode wheels (ddCentre.selection == 1) cbRigLayer.checked
@@ -2442,10 +2461,35 @@ ca.metre = units.decodeValue "1m"
 						if madePath do (pathShape = undefined; pbPath.text = "Pick spline")
 					)
 					catch (
-						logLine ("  build failed: " + getCurrentException())
-						messageBox ("Build failed:\n" + getCurrentException() + "\n\nLog: " + logPath) title:"Car Rig"
+						root = undefined
+						failed = getCurrentException()
+						logLine ("  build failed: " + failed)
+						if not batch do messageBox ("Build failed:\n" + failed + "\n\nLog: " + logPath) title:"Car Rig"
 					)
 				)
+			)
+			#(root, failed)
+		)
+		on btnBuild pressed do buildCurrent()
+
+		-- Build all cars: every car in the scene with a BODY name (BODY, BODY001...) that is not rigged yet is found
+		-- and rigged in turn, as Auto detect then Build would: its own wheels and BOTTOM, the CAR PATH it sits
+		-- nearest the start of, and CAR SURFACE as ground. One report at the end lists what was built and what was not.
+		on btnBuildAll pressed do (
+			local bodies, built = #(), failed = #(), r, res
+			bodies = for n in objects where findItem #("BODY", "CAR_BODY") (tagOf n) != 0 and not inRig n collect n
+			-- A BODY inside another BODY is part of that car.
+			bodies = for b in bodies where (for o in bodies where o != b and findItem (withDescendants #(o)) b != 0 collect o).count == 0 collect b
+			if bodies.count == 0 then messageBox "No cars to rig. Each car needs a part named BODY (BODY001 and so on for copies), and cars already rigged are skipped." title:"Car Rig"
+			else if queryBox ("Rig " + bodies.count as string + " car(s)?\n\n" + listText (for b in bodies collect b.name) + "\n\nEach takes the CAR PATH it sits nearest the start of, or a straight 30 m spline if there is none.") title:"Car Rig" do (
+				logLine ("Build all cars: " + names bodies)
+				for b in bodies where isValidNode b do (
+					r = detectCar (withDescendants #(b)) nearestPath:true
+					res = buildCurrent batch:true
+					if res[1] != undefined then append built res[1] else append failed (b.name + ": " + res[2] as string)
+				)
+				if built.count > 0 do select built
+				messageBox ("Built " + built.count as string + " rig(s)." + (if failed.count > 0 then ("\n\nNot built:\n" + listText failed) else "") + "\n\nDetails are in the log.") title:"Car Rig"
 			)
 		)
 
@@ -2677,9 +2721,19 @@ ca.metre = units.decodeValue "1m"
 			global MaxCarRig_editRoot
 			doChange MaxCarRig_editRoot #surface undefined
 		)
+		-- Every selected rig moves to the new spline (settings and keys kept), or the rig the panel follows.
 		on pbEditPath picked o do (
 			global MaxCarRig_editRoot
-			doChange MaxCarRig_editRoot #path o
+			local roots = for r in selection where getUserProp r "MaxCarRig" == true collect r, done = #()
+			if roots.count == 0 and isValidNode MaxCarRig_editRoot do roots = #(MaxCarRig_editRoot)
+			if roots.count == 0 then messageBox "Select the rigs first (their ..._CarRig rectangles), then pick the new spline." title:"Car Rig"
+			else (
+				for r in roots where isValidNode r do (
+					doChange r #path o
+					if isValidNode MaxCarRig_editRoot do append done MaxCarRig_editRoot
+				)
+				if done.count > 1 do select done
+			)
 		)
 		on MaxCarRig_UI close do callbacks.removeScripts id:#MaxCarRigSel
 
