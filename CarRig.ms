@@ -1694,20 +1694,21 @@ ca.metre = units.decodeValue "1m"
 		)
 
 		-- PART 6. The dialog's controls.
-		dotNetControl lblBrand "System.Windows.Forms.Label" width:514 height:20
-		dotNetControl lblTitle "System.Windows.Forms.Label" width:514 height:30 offset:[0,-5]
-		button btnGuide "Setup guide" width:514 height:26
+		-- One width scale throughout so edges line up: 500 full width outside groups, 488 inside a group, and
+		-- columns (across:2 / across:3) a few pixels under their share so neighbours never touch.
+		dotNetControl lblBrand "System.Windows.Forms.Label" width:500 height:18
+		button btnGuide "Setup guide" width:500 height:24 offset:[0,2]
 		-- Cars: Auto detect lists every car not rigged yet, each with its parts. Fix a part by dragging it onto
 		-- another (the two swap) or by picking it in the scene, then build the selected car or all of them.
 		group "Cars"
 		(
-			button btnAuto "Auto detect cars" width:330 height:34 across:2 \
+			button btnAuto "Auto detect cars" width:240 height:32 across:2 \
 				tooltip:"Finds every car not rigged yet by name. Several cars: give each car's parts one prefix (RED_BODY, RED_FRONT_LEFT, RED_CAR_PATH) or one number (BODY_2, FRONT_LEFT_2, CAR_PATH_2)."
-			button btnCar "Add selection as a car" width:170 height:34
-			dotNetControl tv "System.Windows.Forms.TreeView" width:514 height:250
-			pickbutton pbSlot "Pick from scene for the selected part" width:250 height:26 across:3
-			button btnClearSlot "Clear part" width:120 height:26
-			button btnDelCar "Remove car" width:120 height:26
+			button btnCar "Add selection as a car" width:240 height:32
+			dotNetControl tv "System.Windows.Forms.TreeView" width:488 height:250 offset:[0,4]
+			pickbutton pbSlot "Pick from scene" width:158 height:26 across:3 offset:[0,4] tooltip:"Select a part in the list, then pick its object in the viewport."
+			button btnClearSlot "Clear part" width:158 height:26 offset:[0,4]
+			button btnDelCar "Remove car" width:158 height:26 offset:[0,4]
 		)
 		group "Mode"
 		(
@@ -1716,26 +1717,26 @@ ca.metre = units.decodeValue "1m"
 		group "Ground (all cars)"
 		(
 			radiobuttons rbGround labels:#("Include list", "Exclude list") columns:2 align:#left across:2
-			spinner spRay "Ray start above spline" range:[0, 1e6, 200] type:#worldunits
-			listbox lbGround height:3 width:514
-			button btnGroundAdd "Add selected" across:3 width:165 height:26
-			button btnGroundDel "Remove" width:165 height:26
-			button btnGroundClear "Clear" width:165 height:26
+			spinner spRay "Ray start above spline" range:[0, 1e6, 200] type:#worldunits fieldwidth:60 align:#right
+			listbox lbGround height:3 width:488 offset:[0,4]
+			button btnGroundAdd "Add selected" width:158 height:26 across:3
+			button btnGroundDel "Remove" width:158 height:26
+			button btnGroundClear "Clear" width:158 height:26
 		)
 		group "Options (all cars)"
 		(
-			dropdownlist ddCentre "Wheel centre" items:#("Pivot point", "Tyre centre") width:250 across:2
-			dropdownlist ddFwd "Car front faces (world)" items:#("+X", "-X", "+Y", "-Y") width:250
-			spinner spAhead "Look ahead" range:[0, 1e6, 100] type:#worldunits across:3
-			spinner spSteer "Max steer (deg)" range:[0, 89, 35]
-			spinner spBank "Bank (deg per g)" range:[-500, 500, 70]
+			dropdownlist ddCentre "Wheel centre" items:#("Pivot point", "Tyre centre") width:240 across:2
+			dropdownlist ddFwd "Car front faces (world)" items:#("+X", "-X", "+Y", "-Y") width:240
+			spinner spAhead "Look ahead" range:[0, 1e6, 100] type:#worldunits fieldwidth:56 across:3 offset:[0,6]
+			spinner spSteer "Max steer (deg)" range:[0, 89, 35] fieldwidth:44 offset:[0,6]
+			spinner spBank "Bank (deg per g)" range:[-500, 500, 70] fieldwidth:44 offset:[0,6]
 		)
-		checkbox cbRigLayer "Put each rig and car on their own layer (untick to leave them where they are)" checked:true
+		checkbox cbRigLayer "Own layer for each rig and its car" checked:true offset:[0,4]
 		-- Build is the main action: full width and tallest. The rest sit under it, smaller.
-		button btnBuild "Build selected car" width:514 height:46 offset:[0,6]
-		button btnBuildAll "Build all cars" width:514 height:30
-		button btnRefresh "Refresh selected rig" width:250 height:30 across:2
-		button btnRemove "Remove selected rig" width:250 height:30
+		button btnBuild "Build selected car" width:500 height:44 offset:[0,6]
+		button btnBuildAll "Build all cars" width:500 height:30 offset:[0,2]
+		button btnRefresh "Refresh selected rig" width:246 height:28 across:2 offset:[0,2]
+		button btnRemove "Remove selected rig" width:246 height:28 offset:[0,2]
 		-- PART 7. Rig records and watchers.
 
 		-- Build stores what each rig was built from on the rig itself, so Refresh can rebuild it the same way.
@@ -1922,14 +1923,14 @@ ca.metre = units.decodeValue "1m"
 				#bank: bankScript = substituteString bankScript "%SPLINEFNS%" splineFns
 				#spin: spinScript = substituteString spinScript "%SPLINEFNS%" splineFns
 			)
-			for l in #(lblBrand, lblTitle) do (
+			for l in #(lblBrand) do (
 				l.BackColor = uiColour #background
 				l.ForeColor = uiColour #text
 			)
-			lblBrand.Font = dotNetObject "System.Drawing.Font" "Georgia" 8 fontStyle.Regular
-			lblBrand.Text = "VISUALISATION ONE      v" + toolVersion
-			lblTitle.Font = dotNetObject "System.Drawing.Font" "Georgia" 15 fontStyle.Regular
-			lblTitle.Text = "Simple Car Rig"
+			-- A thin one-line strip: studio, tool and version.
+			lblBrand.Font = dotNetObject "System.Drawing.Font" "Georgia" 9 fontStyle.Regular
+			lblBrand.Text = "VISUALISATION ONE   |   Simple Car Rig   v" + toolVersion
+			lblBrand.TextAlign = (dotNetClass "System.Drawing.ContentAlignment").MiddleLeft
 			spAhead.value = units.decodeValue "4m"
 			tv.AllowDrop = true
 			tv.HideSelection = false
@@ -2925,11 +2926,11 @@ ca.metre = units.decodeValue "1m"
 		group "Change a built rig (select its rig rectangle first)"
 		(
 			label lblEdit "No rig selected" align:#left
-			listbox lbEditGround height:3 width:514
-			button btnEditAdd "Add selected ground" width:250 height:26 across:2
-			button btnEditDel "Remove from list" width:250 height:26
-			button btnEditSurf "Add CAR SURFACE" width:250 height:26 across:2
-			pickbutton pbEditPath "New spline for selected rigs" filter:isShape width:250 height:26
+			listbox lbEditGround height:3 width:488
+			button btnEditAdd "Add selected ground" width:240 height:26 across:2
+			button btnEditDel "Remove from list" width:240 height:26
+			button btnEditSurf "Add CAR SURFACE" width:240 height:26 across:2
+			pickbutton pbEditPath "New spline for selected rigs" filter:isShape width:240 height:26
 		)
 		on MaxCarRig_Change open do MaxCarRig_UI.showEditRig()
 		on btnEditAdd pressed do (
@@ -2969,9 +2970,9 @@ ca.metre = units.decodeValue "1m"
 			radiobuttons rbBakeRange labels:#("Timeline", "Custom range") columns:2 align:#left across:3
 			spinner spBakeFrom "From frame" type:#integer range:[-100000, 100000, 0] enabled:false
 			spinner spBakeTo "To" type:#integer range:[-100000, 100000, 100] enabled:false
-			button btnBake "Bake a copy of the selected rig" width:514 height:30
-			checkbox cbBakeReplace "Replace the rigs with keys on the car itself (no live rig left; undo to get it back)"
-			button btnBakeAll "Bake all rigs for Vantage / .vrscene (selected rigs, or all if none selected)" width:514 height:30 \
+			button btnBake "Bake a copy of the selected rig" width:488 height:30
+			checkbox cbBakeReplace "Replace rigs with keys on the car (no live rig left; undo brings it back)" offset:[0,4]
+			button btnBakeAll "Bake all rigs for Vantage / .vrscene (selected, or all)" width:488 height:30 \
 				tooltip:"Keys every car part (and rig cameras) on every frame, so V-Ray scene export and Vantage get plain keyframes, not script controllers."
 		)
 		on rbBakeRange changed s do (
@@ -2990,9 +2991,9 @@ ca.metre = units.decodeValue "1m"
 	-- Testing: measurements for fault-finding, written to the log.
 	rollout MaxCarRig_Test "Testing" width:540
 	(
-		button btnCheck "Check steering" width:165 height:26 across:3
-		button btnSpeed "Speed test" width:165 height:26
-		button btnLog "Open log" width:165 height:26
+		button btnCheck "Check steering" width:160 height:26 across:3
+		button btnSpeed "Speed test" width:160 height:26
+		button btnLog "Open log" width:160 height:26
 		on btnCheck pressed do MaxCarRig_UI.checkSteering()
 		on btnSpeed pressed do MaxCarRig_UI.speedTest()
 		on btnLog pressed do MaxCarRig_UI.openLog()
