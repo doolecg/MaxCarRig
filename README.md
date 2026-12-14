@@ -9,7 +9,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="Licence: proprietary" src="https://img.shields.io/badge/licence-proprietary-f2a516?style=flat-square&labelColor=161616"></a>
   <img alt="3ds Max 2017 or newer" src="https://img.shields.io/badge/3ds%20Max-2017%2B-f2a516?style=flat-square&labelColor=161616">
-  <img alt="Version 0.25.1" src="https://img.shields.io/badge/version-0.25.1-f2a516?style=flat-square&labelColor=161616">
+  <img alt="Version 0.26.0" src="https://img.shields.io/badge/version-0.26.0-f2a516?style=flat-square&labelColor=161616">
 </p>
 
 <p align="center">
@@ -31,7 +31,7 @@ Needs 3ds Max 2017 or newer on Windows.
 
 1. Drag `dist/V1_SimpleCarRig.mzp` onto a 3ds Max viewport. The tool opens, and an SCR button is added under the V1_Scripts category for toolbars and hotkeys.
 2. Name your parts BODY, FRONT_LEFT, FRONT_RIGHT, BACK_LEFT and BACK_RIGHT, the spline CAR PATH and the road CAR SURFACE.
-3. Press Auto detect by name, then Build rig, and play.
+3. Press Auto detect cars, then Build all cars, and play.
 
 That's it. The car drives the spline over the timeline. Select the green `<car>_CarRig` rectangle to change speed, steering, suspension and more on its Car Rig modifier. No spline or ground yet? Build still works: the car rides a straight 30 m spline until you pick the real ones.
 
