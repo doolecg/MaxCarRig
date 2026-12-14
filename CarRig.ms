@@ -290,10 +290,13 @@ buttonText:"SCR"
 		plan
 	)
 	-- Travelled fraction (0 to 1) at frame f, with ease in / out, and the corner speed planner when on.
+	-- Forward offset moves the car along the spline by a fixed distance (keyable), so every part of the rig
+	-- (body, steering, aim, wheel spin) shifts together.
 	fn travelAt sp f ca =
 	(
-		local q, total, plan, k, i, a
-		if ca.cornerSlow or (try (ca.kerbSlow and ca.bumpU.count > 0) catch (false)) then
+		local q, total, plan, k, i, a, fwdShift
+		fwdShift = try (ca.offFwd / (splineTable sp)[3]) catch (0.0)
+		fwdShift + (if ca.cornerSlow or (try (ca.kerbSlow and ca.bumpU.count > 0) catch (false)) then
 		(
 			plan = planTable sp ca
 			k = f - plan[1]
@@ -311,8 +314,11 @@ buttonText:"SCR"
 			total = progFrames ca
 			if ca.easeOn and total > 0.0 do q = rampQ q (ca.easeStart / total) (ca.easeStop / total)
 			q
-		)
+		))
 	)
+	-- Side offset (keyable): how far left of the spline the car drives, left of its direction of travel.
+	fn sideOf ca = try (ca.offSide) catch (0.0)
+	fn leftOf d = normalize (cross [0,0,1] [d.x, d.y, 0.0])
 	-- Point and direction at share f (0..1) along the spline's length.
 	fn splineAt sp f =
 	(
@@ -485,7 +491,7 @@ buttonText:"SCR"
 	local offs = #(%OFFSETS%)
 	local tyres = #(%TYRES%)
 	-- All locals up front: Max throws a Bad free thunk error for locals declared in a nested block and read in a loop.
-	local u, p, fwd, y, h, up, guess, hits, w, x, tm, mid, offMid, sa, missed, nh, zs, i
+	local u, p, fwd, y, h, up, guess, hits, w, x, tm, mid, offMid, sa, missed, nh, zs, i, res
 	%RAYFNS%
 	%SPLINEFNS%
 	grounds = for gr in grounds where freeGround gr collect gr
@@ -503,6 +509,7 @@ buttonText:"SCR"
 	p = sa[1]
 	fwd = sa[2]
 	if rigCA.reverse do fwd = -fwd
+	p += (leftOf fwd) * (sideOf rigCA)
 	-- Grip: a real car's rear wheels roll along their line and never slide sideways, so the rear axle sits
 	-- on the spline and the car points along the spline there. The front swings slightly wide in a bend and
 	-- the front wheels steer to match (see the steering script), as on the road. Rigs without rear wheels keep
@@ -513,9 +520,11 @@ buttonText:"SCR"
 		len = (splineTable sp)[3]
 		sa = splineAt sp (wrapU sp (u - dS * rearD / len))
 		fwd = dS * sa[2]
-		p = sa[1] + fwd * rearD
+		p = sa[1] + (leftOf fwd) * (sideOf rigCA) + fwd * rearD
 	)
-	case mode of
+	-- Height offset (keyable) lifts or drops the whole car along its up axis; the wheels move with it (the
+	-- suspension measures the ground as if it were not lifted).
+	res = case mode of
 	(
 		1:
 		(
@@ -561,6 +570,8 @@ buttonText:"SCR"
 			tm
 		)
 	)
+	res.row4 += (normalize res.row3) * (try (rigCA.offZ) catch (0.0))
+	res
 )"
 
 		-- Aim null (Position Script): Look ahead units further along the spline than the car.
@@ -572,7 +583,8 @@ buttonText:"SCR"
 	local u = travelAt sp F rigCA
 	u = if rigCA.reverse then 1.0 - u - a else u + a
 	u = if isClosed sp 1 then (mod ((mod u 1.0) + 1.0) 1.0) else (amax 0.0 (amin 1.0 u))
-	(splineAt sp u)[1]
+	local sa = splineAt sp u
+	sa[1] + (leftOf (if rigCA.reverse then -sa[2] else sa[2])) * (sideOf rigCA)
 )"
 
 		-- Steering (Rotation Script). One instance drives both front wheels, so they always turn together.
@@ -603,7 +615,7 @@ buttonText:"SCR"
 		if (abs kap) > 0.0000001 do
 		(
 			rad = 1.0 / kap
-			dn = rad - side
+			dn = rad - side - (sideOf rigCA)
 			ang = if (abs dn) < 0.001 then (if kap > 0.0 then 90.0 else -90.0) else atan (wb / dn)
 			if ang * kap < 0.0 do ang = if kap > 0.0 then 90.0 else -90.0
 		)
@@ -786,7 +798,7 @@ buttonText:"SCR"
 	%RAYFNS%
 	grounds = for gr in grounds where freeGround gr collect gr
 	tm = rig.transform
-	c = contact * tm
+	c = contact * tm - (normalize tm.row3) * (try (rigCA.offZ) catch (0.0))
 	h = tyreDown grounds c tm.row1 tyreShape.radius (tyreShape.height / 2.0) rayUp rigCA.tyreSteps rigCA.liftSmooth
 	dz = 0.0
 	if h != undefined do dz = dot (h.pos - c) (normalize tm.row3)
@@ -838,6 +850,9 @@ buttonText:"SCR"
 				metre type:#float default:1000.0
 				pathHandle type:#integer default:0
 				pathSmooth type:#float ui:spPathSmooth default:0.0
+				offSide type:#worldUnits ui:spOffSide default:0.0
+				offFwd type:#worldUnits ui:spOffFwd default:0.0
+				offZ type:#worldUnits ui:spOffZ default:0.0
 			)
 			parameters pBank rollout:rBank
 			(
@@ -1010,6 +1025,13 @@ buttonText:"SCR"
 				checkbox cbReverse "Reverse along spline"
 				-- 0 follows the spline exactly; higher takes a smoother line through bends (up to 15 m either way).
 				spinner spPathSmooth "Path smoothing %" range:[0, 100, 0] fieldwidth:64
+				-- Offsets from the spline and the ground; all keyable (Auto Key on, change the value).
+				group "Offset"
+				(
+					spinner spOffSide "Side (left +)" type:#worldunits range:[-1e6, 1e6, 0] fieldwidth:64
+					spinner spOffFwd "Forward" type:#worldunits range:[-1e6, 1e6, 0] fieldwidth:64
+					spinner spOffZ "Height" type:#worldunits range:[-1e6, 1e6, 0] fieldwidth:64
+				)
 				checkbox cbEase "Ease in / out"
 				spinner spEaseStart "Start frames" range:[0, 1000, 40] fieldwidth:64
 				spinner spEaseStop "Stop frames" range:[0, 1000, 40] fieldwidth:64
@@ -1226,7 +1248,7 @@ buttonText:"SCR"
 
 		-- PART 4. Small helpers used by the tool (not by the rig scripts).
 
-		local toolVersion = "0.26.0"
+		local toolVersion = "0.26.1"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (
@@ -1709,6 +1731,11 @@ ca.metre = units.decodeValue "1m"
 			pickbutton pbSlot "Pick from scene" width:158 height:26 across:3 offset:[0,4] tooltip:"Select a part in the list, then pick its object in the viewport."
 			button btnClearSlot "Clear part" width:158 height:26 offset:[0,4]
 			button btnDelCar "Remove car" width:158 height:26 offset:[0,4]
+			-- BOTTOM is where the car meets the ground: the lowest point of the tyres, centred under the car.
+			pickbutton pbBottom "Set BOTTOM for selected car" width:240 height:26 across:2 \
+				tooltip:"Select the car in the list, then pick the helper (or any object) that marks the bottom of the car."
+			button btnMakeBottom "Make BOTTOM now (then move it)" width:240 height:26 \
+				tooltip:"Makes a BOTTOM helper at the lowest point of the selected car and selects it, so you can move it before building."
 		)
 		group "Mode"
 		(
@@ -1880,7 +1907,7 @@ ca.metre = units.decodeValue "1m"
 		-- Fills the Change a built rig group from the rig it is following.
 		fn showEditRig = (
 			global MaxCarRig_editRoot
-			local r = MaxCarRig_editRoot, lblEdit, lbEditGround
+			local r = MaxCarRig_editRoot, lblEdit, lbEditGround, ca
 			-- The panel's controls live on the Change a built rig panel, which may not be added yet.
 			if MaxCarRig_Change == undefined or not MaxCarRig_Change.open do return undefined
 			lblEdit = MaxCarRig_Change.lblEdit
@@ -1888,6 +1915,12 @@ ca.metre = units.decodeValue "1m"
 			if isValidNode r and getUserProp r "MaxCarRig" == true and rawProp r "MaxCarRig_inCars" != undefined then (
 				lblEdit.text = "Changing: " + r.name + (if getUserProp r "MaxCarRig_inMode" == 1 then "  (Simple mode does not use ground)" else "")
 				lbEditGround.items = for n in nodesFrom (rawProp r "MaxCarRig_inGrounds") where isValidNode n collect n.name
+				ca = rigParams r
+				if ca != undefined do (
+					MaxCarRig_Change.spOffSide.value = try (ca.offSide) catch (0.0)
+					MaxCarRig_Change.spOffFwd.value = try (ca.offFwd) catch (0.0)
+					MaxCarRig_Change.spOffZ.value = try (ca.offZ) catch (0.0)
+				)
 			) else (
 				MaxCarRig_editRoot = undefined
 				lblEdit.text = "No rig selected"
@@ -2028,6 +2061,17 @@ ca.metre = units.decodeValue "1m"
 			"    to where it was before the rig; cameras stay.\n\n" + \
 			"Something wrong? Press Open log and send the log.") title:("V1 Simple Car Rig " + toolVersion + " - Setup guide")
 
+		-- Every object named CAR SURFACE..., CAR SURFACE001, CAR SURFACE_02 and so on, plus everything inside them,
+		-- becomes the ground list (Include). Returns the named objects; an empty result leaves the list alone.
+		fn findSurfaces = (
+			local surfs = for n in objects where (matchPattern (tagOf n) pattern:"CAR_SURFACE*" or tagOf n == "SURFACE") and not inRig n collect n
+			if surfs.count > 0 do (
+				groundList = #()
+				for g in withDescendants surfs where geoFilt g and findItem groundList g == 0 and not inRig g do append groundList g
+				rbGround.state = 1
+			)
+			surfs
+		)
 		-- Finds one car's parts by name and fills the dialog with them. sel: the car to prefer (the selection, or one
 		-- car's BODY for Build all cars). nearestPath: take the CAR PATH whose start is nearest this car (Build all
 		-- cars, so each car drives the spline it sits on). Returns #(found, missing) for the report.
@@ -2073,14 +2117,9 @@ ca.metre = units.decodeValue "1m"
 				append found ("path " + w.name)
 			) else append missing "CAR PATH"
 
-			-- Every object named CAR SURFACE..., CAR SURFACE001, CAR SURFACE_02 and so on, plus everything inside them.
-			surfs = for n in objects where matchPattern (tagOf n) pattern:"CAR_SURFACE*" or tagOf n == "SURFACE" collect n
-			if surfs.count > 0 then (
-				groundList = #()
-				for g in withDescendants surfs where geoFilt g and findItem groundList g == 0 do append groundList g
-				rbGround.state = 1
-				append found ("ground " + names surfs + " (" + groundList.count as string + " meshes)")
-			) else append missing "CAR SURFACE"
+			surfs = findSurfaces()
+			if surfs.count > 0 then append found ("ground " + names surfs + " (" + groundList.count as string + " meshes)")
+			else append missing "CAR SURFACE"
 
 			-- BOTTOM is looked up by the tool's own helper name only: cars often have a mesh called "bottom".
 			-- Only a free one under this car counts; another car's BOTTOM is left alone.
@@ -2590,12 +2629,17 @@ ca.metre = units.decodeValue "1m"
 			if bottomNode == undefined and carNodes.count > 0 do undo "Create BOTTOM" on (bottomNode = makeBottom carNodes)
 			sl[6] = bottomNode
 			pathShape = if isValidNode sl[7] then sl[7] else undefined
+			-- Add selection as a car never looked for CAR SURFACE, so those cars were built with no ground and
+			-- rode on the spline. An empty Include list is filled from the names before every build.
+			if rbGround.state == 1 and groundList.count == 0 do findSurfaces()
 			-- Per wheel needs four wheels and ground: a car without them is built in Body mode.
 			wasMode = rbMode.state
 			if rbMode.state == 3 and ((for w in wheelNodes where w != undefined collect w).count < 4 or groundList.count == 0) do rbMode.state = 2
 			r = buildCurrent batch:true
 			rbMode.state = wasMode
-			carList[c][2] = if r[1] != undefined then ("built " + r[1].name) else ("not built: " + r[2] as string)
+			carList[c][2] = if r[1] == undefined then ("not built: " + r[2] as string) \
+				else if rbMode.state > 1 and rbGround.state == 1 and groundList.count == 0 then ("built " + r[1].name + ", NO GROUND: rides on the spline. Add ground on the rig.") \
+				else ("built " + r[1].name)
 			if r[1] != undefined do append builtNow r[1]
 			resetCar()
 		)
@@ -2625,6 +2669,8 @@ ca.metre = units.decodeValue "1m"
 					if w != undefined do sl[i + 1] = w
 				)
 				append carList #(sl, "", (if tops.count > 1 then sel else #()))
+				if groundList.count == 0 do findSurfaces()
+				refreshUI()
 				logLine ("Car added from selection: " + names sel)
 				dedupe()
 				fillTree()
@@ -2634,6 +2680,38 @@ ca.metre = units.decodeValue "1m"
 		on btnDelCar pressed do (
 			local p = chosen()
 			if p != undefined do (deleteItem carList p[1]; fillTree())
+		)
+		-- BOTTOM must stay free: not part of this car, and not another rig's (the theft guard).
+		fn setBottom c o = (
+			local carAll = if carList[c][3].count > 0 then withDescendants carList[c][3] else if isValidNode carList[c][1][1] then withDescendants #(carList[c][1][1]) else #()
+			if findItem carAll o != 0 then messageBox (o.name + " is part of this car. BOTTOM must be a separate object (a Point helper is best).") title:"Car Rig"
+			else if inRig o then messageBox (o.name + " already belongs to a rig.") title:"Car Rig"
+			else if canChange c do (
+				for e in carList where e[1][6] == o do e[1][6] = undefined
+				carList[c][1][6] = o
+				logLine ("BOTTOM for car " + c as string + ": " + o.name)
+				fillTree()
+			)
+		)
+		on pbBottom picked o do (
+			local p = chosen()
+			if p == undefined then messageBox "Select a car in the list first." title:"Car Rig"
+			else setBottom p[1] o
+		)
+		on btnMakeBottom pressed do (
+			local p = chosen(), c, parts, b
+			if p == undefined then messageBox "Select a car in the list first." title:"Car Rig"
+			else (
+				c = p[1]
+				parts = if carList[c][3].count > 0 then (for n in carList[c][3] where isValidNode n collect n) else if isValidNode carList[c][1][1] then withDescendants #(carList[c][1][1]) else #()
+				parts += for k = 2 to 5 where isValidNode carList[c][1][k] collect carList[c][1][k]
+				if parts.count == 0 then messageBox "This car has no body yet." title:"Car Rig"
+				else if canChange c do (
+					undo "Create BOTTOM" on (b = makeBottom parts)
+					setBottom c b
+					select b
+				)
+			)
 		)
 		on pbSlot picked o do (
 			local p = chosen()
@@ -2739,7 +2817,7 @@ ca.metre = units.decodeValue "1m"
 		-- Rebuilds a rig with the given spline and ground, keeping every Car Rig modifier setting and the Progress
 		-- keys. The spline and ground are read fresh, so edits to them are picked up. If the spline is swapped and
 		-- Keep speed is on, the Progress keys are stretched to the new spline's length.
-		fn rebuildRig root path grounds = (
+		fn rebuildRig root path grounds newBottom:undefined = (
 			local ca, saved, keep, cars, oldPath, bottom, wheels, mode, fwdIndex, usePivot, useLayer, newRoot, newCa, c, v
 			local edits = #(undefined, undefined, undefined, undefined), bottomLocal, loc, sc, k, cams = #()
 			global MaxCarRig_grids, MaxCarRig_splines5
@@ -2748,6 +2826,8 @@ ca.metre = units.decodeValue "1m"
 			cars = for n in nodesFrom (rawProp root "MaxCarRig_inCars") where isValidNode n collect n
 			oldPath = (nodesFrom (rawProp root "MaxCarRig_inPath"))[1]
 			bottom = (nodesFrom (rawProp root "MaxCarRig_inBottom"))[1]
+			-- A new BOTTOM is taken where it stands now, relative to the rig, like a moved one.
+			if newBottom != undefined do bottom = newBottom
 			wheels = for n in nodesFrom (rawProp root "MaxCarRig_inWheels") collect (if isValidNode n then n else undefined)
 			mode = getUserProp root "MaxCarRig_inMode"
 			fwdIndex = getUserProp root "MaxCarRig_inFwd"
@@ -2758,7 +2838,7 @@ ca.metre = units.decodeValue "1m"
 			else (
 				-- Keep every modifier setting: animated ones as a copy of their controller (keys included).
 				ca = rigParams root
-				keep = #(#progress, #lookAhead, #steerMax, #bank, #rayUp, #spin, #suspension, #travel, #diveSquat, #bankTime, #pitchTime, #startTime, #bodyFollow, #bodyLag, #reverse, #realistic, #maxBank, #maxPitch, #cornerSlow, #cornerSpeed, #cornerRadius, #brakeG, #easeOn, #easeStart, #easeStop, #speedSet, #speedUnit, #carType, #suspType, #lookType, #speedLocked, #kerbSlow, #tyreSteps, #liftSmooth, #pathSmooth, #camStab, #camLevel, #camType)
+				keep = #(#progress, #lookAhead, #steerMax, #bank, #rayUp, #spin, #suspension, #travel, #diveSquat, #bankTime, #pitchTime, #startTime, #bodyFollow, #bodyLag, #reverse, #realistic, #maxBank, #maxPitch, #cornerSlow, #cornerSpeed, #cornerRadius, #brakeG, #easeOn, #easeStart, #easeStop, #speedSet, #speedUnit, #carType, #suspType, #lookType, #speedLocked, #kerbSlow, #tyreSteps, #liftSmooth, #pathSmooth, #camStab, #camLevel, #camType, #offSide, #offFwd, #offZ)
 				saved = #()
 				for n in keep do (
 					c = try (getPropertyController ca (n as string)) catch (undefined)
@@ -2779,6 +2859,8 @@ ca.metre = units.decodeValue "1m"
 					)
 				)
 				bottomLocal = bottom.transform * inverse root.transform
+				-- A new BOTTOM keeps its place on the car: measured from the car now, put back once the car is at rest.
+				if newBottom != undefined do bottomLocal = bottom.transform * inverse cars[1].transform
 				-- Cameras on the rig are kept, each at its place on the car.
 				for mt in withDescendants #(root) where getUserProp mt "MaxCarRig_camMount" == true do
 					for cm in mt.children where not isKindOf cm TargetObject do
@@ -2792,7 +2874,7 @@ ca.metre = units.decodeValue "1m"
 					try (
 						removeRig root
 						-- BOTTOM goes where it was moved to on the rig (relative to the car's rest place).
-						bottom.transform = bottomLocal * (startFrame bottom fwdIndex)
+						bottom.transform = if newBottom != undefined then bottomLocal * cars[1].transform else bottomLocal * (startFrame bottom fwdIndex)
 						-- Fresh spline and ground lookups.
 						MaxCarRig_grids = undefined
 						MaxCarRig_splines5 = undefined
@@ -2835,9 +2917,9 @@ ca.metre = units.decodeValue "1m"
 		-- added without losing it. Each change rebuilds the rig at once (as Refresh does) with the new spline or
 		-- ground list.
 		fn rigGrounds r = for n in nodesFrom (rawProp r "MaxCarRig_inGrounds") where isValidNode n collect n
-		fn changeRig r path grounds = (
+		fn changeRig r path grounds newBottom:undefined = (
 			global MaxCarRig_editRoot
-			local newRoot = rebuildRig r path grounds
+			local newRoot = rebuildRig r path grounds newBottom:newBottom
 			if newRoot != undefined do MaxCarRig_editRoot = newRoot
 			showEditRig()
 		)
@@ -2853,7 +2935,7 @@ ca.metre = units.decodeValue "1m"
 			else if action == #attachCam then
 				undo "Attach camera to rig" on (addCamera r arg undefined; select arg)
 			else if rawProp r "MaxCarRig_inCars" == undefined then messageBox "This rig was built with an older version. Remove it and build it once more; after that it can be changed." title:"Car Rig"
-			else if action != #path and getUserProp r "MaxCarRig_inMode" == 1 then messageBox "This rig is in Simple mode, which does not use ground." title:"Car Rig"
+			else if action != #path and action != #bottom and getUserProp r "MaxCarRig_inMode" == 1 then messageBox "This rig is in Simple mode, which does not use ground." title:"Car Rig"
 			else (
 				grounds = rigGrounds r
 				path = (nodesFrom (rawProp r "MaxCarRig_inPath"))[1]
@@ -2866,8 +2948,14 @@ ca.metre = units.decodeValue "1m"
 					)
 					#remove: if arg >= 1 and arg <= grounds.count do (deleteItem grounds arg; added = undefined)
 					#path: (path = arg; added = undefined)
+					#bottom: (
+						added = #()
+						if findItem carAll arg != 0 then messageBox (arg.name + " is part of this car. BOTTOM must be a separate object (a Point helper is best).") title:"Car Rig"
+						else if inRig arg then messageBox (arg.name + " already belongs to a rig.") title:"Car Rig"
+						else changeRig r path grounds newBottom:arg
+					)
 				)
-				case of (
+				if action != #bottom do case of (
 					(added == undefined): changeRig r path grounds
 					(added.count > 0): changeRig r path (grounds + added)
 					(action == #add): messageBox "Nothing to add. Pick ground objects that are not the car, the rig or already in the list." title:"Car Rig"
@@ -2931,7 +3019,32 @@ ca.metre = units.decodeValue "1m"
 			button btnEditDel "Remove from list" width:240 height:26
 			button btnEditSurf "Add CAR SURFACE" width:240 height:26 across:2
 			pickbutton pbEditPath "New spline for selected rigs" filter:isShape width:240 height:26
+			pickbutton pbEditBottom "New BOTTOM for this rig" width:488 height:26 \
+				tooltip:"Place a helper where the car should meet the ground (at the current frame), then pick it. Settings and keys are kept."
 		)
+		-- Moves the car off the spline's line and up or down from the ground. Changes every selected rig;
+		-- with Auto Key on it sets a key at the current frame.
+		group "Offset from spline and ground (selected rigs)"
+		(
+			spinner spOffSide "Side (left +)" type:#worldunits range:[-1e6, 1e6, 0] fieldwidth:60 across:3
+			spinner spOffFwd "Forward" type:#worldunits range:[-1e6, 1e6, 0] fieldwidth:60
+			spinner spOffZ "Height" type:#worldunits range:[-1e6, 1e6, 0] fieldwidth:60
+		)
+		fn offsetRigs prop v = (
+			global MaxCarRig_editRoot
+			local roots = for r in selection where getUserProp r "MaxCarRig" == true collect r, ca, old = #()
+			if roots.count == 0 and isValidNode MaxCarRig_editRoot do roots = #(MaxCarRig_editRoot)
+			for r in roots do (
+				ca = MaxCarRig_UI.rigParams r
+				-- Rigs built before 0.26.1 have scripts without offsets until they are refreshed.
+				if findString ((try (r.transform.controller.script) catch ("")) as string) "sideOf" == undefined then append old r.name
+				else if ca != undefined do with animate animButtonState (at time currentTime (setProperty ca prop v))
+			)
+			if old.count > 0 do messageBox ("Press Refresh selected rig first (built with an older version):\n" + MaxCarRig_UI.listText old) title:"Car Rig"
+		)
+		on spOffSide changed v do offsetRigs #offSide v
+		on spOffFwd changed v do offsetRigs #offFwd v
+		on spOffZ changed v do offsetRigs #offZ v
 		on MaxCarRig_Change open do MaxCarRig_UI.showEditRig()
 		on btnEditAdd pressed do (
 			global MaxCarRig_editRoot
@@ -2941,6 +3054,10 @@ ca.metre = units.decodeValue "1m"
 		on btnEditDel pressed do (
 			global MaxCarRig_editRoot
 			if MaxCarRig_Change.lbEditGround.selection > 0 do MaxCarRig_UI.doChange MaxCarRig_editRoot #remove MaxCarRig_Change.lbEditGround.selection
+		)
+		on pbEditBottom picked o do (
+			global MaxCarRig_editRoot
+			MaxCarRig_UI.doChange MaxCarRig_editRoot #bottom o
 		)
 		on btnEditSurf pressed do (
 			global MaxCarRig_editRoot
@@ -3014,7 +3131,7 @@ ca.metre = units.decodeValue "1m"
 	on execute do (
 		try (destroyDialog MaxCarRig_UI) catch ()
 		try (closeRolloutFloater MaxCarRig_Floater) catch ()
-		MaxCarRig_Floater = newRolloutFloater "V1 Simple Car Rig 0.26.0" 572 (amin 1100 (sysInfo.desktopSize.y - 120))
+		MaxCarRig_Floater = newRolloutFloater "V1 Simple Car Rig 0.26.1" 572 (amin 1100 (sysInfo.desktopSize.y - 120))
 		addRollout MaxCarRig_UI MaxCarRig_Floater
 		addRollout MaxCarRig_Change MaxCarRig_Floater rolledUp:true
 		addRollout MaxCarRig_Bake MaxCarRig_Floater rolledUp:true
