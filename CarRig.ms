@@ -21,9 +21,9 @@ category:"V1_Scripts"
 toolTip:"V1 - Simple Car Rig"
 buttonText:"SCR"
 (
-	global MaxCarRig_UI
+	global MaxCarRig_UI, MaxCarRig_Cars, MaxCarRig_Change, MaxCarRig_Bake, MaxCarRig_Test, MaxCarRig_About, MaxCarRig_Floater
 
-	rollout MaxCarRig_UI "V1 Simple Car Rig 0.26.0" width:540
+	rollout MaxCarRig_UI "One car: set up and build" width:540
 	(
 		-- PART 1. Tool state: what the dialog has picked so far.
 		local carNodes = #(), groundList = #(), wheelNodes = #(undefined, undefined, undefined, undefined)
@@ -1740,38 +1740,8 @@ ca.metre = units.decodeValue "1m"
 		checkbox cbRigLayer "Put the rig and car on their own layer (untick to leave them where they are)" checked:true
 		-- Build is the main action: full width and tallest. Refresh and Remove sit under it, smaller.
 		button btnBuild "Build rig" width:514 height:46 offset:[0,6]
-		button btnBuildAll "Build all cars (every BODY not rigged yet)" width:514 height:30 tooltip:"Rigs every car not rigged yet. Each car's parts share a prefix (RED_BODY, RED_FRONT_LEFT, RED_CAR_PATH) or a number (BODY_2, FRONT_LEFT_2, CAR_PATH_2)."
 		button btnRefresh "Refresh selected rig" width:250 height:30 across:2
 		button btnRemove "Remove selected rig" width:250 height:30
-		group "Change a built rig (select its rig rectangle first)"
-		(
-			label lblEdit "No rig selected" align:#left
-			listbox lbEditGround height:3 width:514
-			button btnEditAdd "Add selected ground" width:250 height:26 across:2
-			button btnEditDel "Remove from list" width:250 height:26
-			button btnEditSurf "Add CAR SURFACE" width:250 height:26 across:2
-			pickbutton pbEditPath "New spline for selected rigs" filter:shapeFilt width:250 height:26
-		)
-		group "Bake"
-		(
-			radiobuttons rbBakeRange labels:#("Timeline", "Custom range") columns:2 align:#left across:3
-			spinner spBakeFrom "From frame" type:#integer range:[-100000, 100000, 0] enabled:false
-			spinner spBakeTo "To" type:#integer range:[-100000, 100000, 100] enabled:false
-			button btnBake "Bake a copy of the selected rig" width:514 height:30
-			checkbox cbBakeReplace "Replace the rigs with keys on the car itself (no live rig left; undo to get it back)"
-			button btnBakeAll "Bake all rigs for Vantage / .vrscene (selected rigs, or all if none selected)" width:514 height:30 \
-				tooltip:"Keys every car part (and rig cameras) on every frame, so V-Ray scene export and Vantage get plain keyframes, not script controllers."
-		)
-		button btnCheck "Check steering" width:165 height:26 across:3
-		button btnSpeed "Speed test" width:165 height:26
-		button btnLog "Open log" width:165 height:26
-		group "About"
-		(
-			label lblA0 "(c) 2026 Visualisation One. All rights reserved." align:#left
-			label lblA1 "Provided \"as is\", without warranty. To the extent permitted by law, the authors are" align:#left
-			label lblA2 "not liable for any loss or damage from using it. Back up your work." align:#left
-		)
-
 		-- PART 7. Rig records and watchers.
 
 		-- Build stores what each rig was built from on the rig itself, so Refresh can rebuild it the same way.
@@ -1915,7 +1885,11 @@ ca.metre = units.decodeValue "1m"
 		-- Fills the Change a built rig group from the rig it is following.
 		fn showEditRig = (
 			global MaxCarRig_editRoot
-			local r = MaxCarRig_editRoot
+			local r = MaxCarRig_editRoot, lblEdit, lbEditGround
+			-- The panel's controls live on the Change a built rig panel, which may not be added yet.
+			if MaxCarRig_Change == undefined or not MaxCarRig_Change.open do return undefined
+			lblEdit = MaxCarRig_Change.lblEdit
+			lbEditGround = MaxCarRig_Change.lbEditGround
 			if isValidNode r and getUserProp r "MaxCarRig" == true and rawProp r "MaxCarRig_inCars" != undefined then (
 				lblEdit.text = "Changing: " + r.name + (if getUserProp r "MaxCarRig_inMode" == 1 then "  (Simple mode does not use ground)" else "")
 				lbEditGround.items = for n in nodesFrom (rawProp r "MaxCarRig_inGrounds") where isValidNode n collect n.name
@@ -1971,14 +1945,6 @@ ca.metre = units.decodeValue "1m"
 			refreshUI()
 		)
 		on rbGround changed s do logLine ("Ground " + groundNames[s])
-		on rbBakeRange changed s do (
-			spBakeFrom.enabled = (s == 2)
-			spBakeTo.enabled = (s == 2)
-			if s == 2 do (
-				spBakeFrom.value = animationRange.start.frame as integer
-				spBakeTo.value = animationRange.end.frame as integer
-			)
-		)
 
 		-- Auto detect finds the parts by name: FRONT_LEFT, FRONT_RIGHT, BACK_LEFT, BACK_RIGHT (or REAR_),
 		-- BODY, CAR PATH and CAR SURFACE. Spaces, dashes and upper or lower case do not matter.
@@ -2042,7 +2008,7 @@ ca.metre = units.decodeValue "1m"
 			"    CAR PATH = the spline to drive along\n" + \
 			"    CAR SURFACE = the road or ground (CAR SURFACE001, CAR SURFACE Kerb... all count)\n" + \
 			"    Several cars: one prefix per car (RED_BODY, RED_FRONT_LEFT, RED_CAR_PATH) or one\n" + \
-			"    number per car (BODY_2, FRONT_LEFT_2, CAR_PATH_2). Then press Build all cars.\n\n" + \
+			"    number per car (BODY_2, FRONT_LEFT_2, CAR_PATH_2). Then use the Several cars panel.\n\n" + \
 			"2. Put each wheel's pivot in its centre:\n" + \
 			"    Hierarchy > Affect Pivot Only > Center to Object.\n\n" + \
 			"3. Press Auto detect by name, or select the car and press Use selection as car\n" + \
@@ -2069,7 +2035,7 @@ ca.metre = units.decodeValue "1m"
 		-- Finds one car's parts by name and fills the dialog with them. sel: the car to prefer (the selection, or one
 		-- car's BODY for Build all cars). nearestPath: take the CAR PATH whose start is nearest this car (Build all
 		-- cars, so each car drives the spline it sits on). Returns #(found, missing) for the report.
-		fn detectCar sel nearestPath:false = (
+		fn detectCar sel nearestPath:false newBottom:true = (
 			local body, w, surf, surfs, found = #(), missing = #(), i, bb, centre, used, d, best, key
 			local pbs = #(pbFL, pbFR, pbRL, pbRR), cornerNames = #("FL", "FR", "RL", "RR"), pathTags = #("CAR_PATH", "PATH")
 
@@ -2131,7 +2097,7 @@ ca.metre = units.decodeValue "1m"
 				for n in objects where w == undefined and matchPattern n.name pattern:"CarRig_BOTTOM*" and findItem carNodes n == 0 and not inRig n \
 					and n.pos.x >= bb[1].x and n.pos.x <= bb[2].x and n.pos.y >= bb[1].y and n.pos.y <= bb[2].y do w = n
 			)
-			if w == undefined and carNodes.count > 0 do undo "Create BOTTOM" on (w = makeBottom carNodes)
+			if w == undefined and carNodes.count > 0 and newBottom do undo "Create BOTTOM" on (w = makeBottom carNodes)
 			if w != undefined do (
 				bottomNode = w
 				pbBottom.object = w
@@ -2154,7 +2120,7 @@ ca.metre = units.decodeValue "1m"
 		-- Bakes a copy: instance copies of every car part (geometry shared, so they stay light), keyed on every
 		-- frame of the range, on their own layer. The live rig is left as it was and hidden, so its scripts cost
 		-- nothing during playback. Unhide it to change things and bake again.
-		on btnBake pressed do (
+		fn bakeCopy = (
 			local root, all, parts, srcs, copies, depths, order, d, maxD, i, k, f, frames, cancelled, fromT, toT, lay, layerName, h, aimH, n
 			root = (for o in selection where getUserProp o "MaxCarRig" == true collect o)[1]
 			if root == undefined then messageBox "Select a rig first (the ..._CarRig rectangle)." title:"Car Rig"
@@ -2165,8 +2131,8 @@ ca.metre = units.decodeValue "1m"
 				-- Car parts only: no rig root, rig helpers or BOTTOM marker.
 				parts = for n in all where n != root and getUserProp n "MaxCarRig_helper" != true and not matchPattern n.name pattern:"CarRig_BOTTOM*" collect n
 				-- Outside a custom range the copy holds its first and last baked positions.
-				fromT = if rbBakeRange.state == 2 then (amin spBakeFrom.value spBakeTo.value) as time else animationRange.start
-				toT = if rbBakeRange.state == 2 then (amax spBakeFrom.value spBakeTo.value) as time else animationRange.end
+				fromT = if MaxCarRig_Bake.rbBakeRange.state == 2 then (amin MaxCarRig_Bake.spBakeFrom.value MaxCarRig_Bake.spBakeTo.value) as time else animationRange.start
+				toT = if MaxCarRig_Bake.rbBakeRange.state == 2 then (amax MaxCarRig_Bake.spBakeFrom.value MaxCarRig_Bake.spBakeTo.value) as time else animationRange.end
 				frames = #()
 				for f = fromT to toT do append frames f
 
@@ -2224,13 +2190,13 @@ ca.metre = units.decodeValue "1m"
 		-- Every car part and rig camera is sampled on every frame first (while the rig still drives it), then keyed:
 		-- on instance copies on a _Baked layer with the rig hidden (as Bake a copy), or with Replace on the car's own
 		-- parts after the rig is removed, which leaves nothing scripted in the scene.
-		on btnBakeAll pressed do (
-			local roots, replace = cbBakeReplace.checked, fromT, toT, frames = #(), cancelled = false, done = #()
+		fn bakeAll = (
+			local roots, replace = MaxCarRig_Bake.cbBakeReplace.checked, fromT, toT, frames = #(), cancelled = false, done = #()
 			local all, parts, tms, targets, srcs, copies, lay, depths, order, d, maxD, n, i, k, f, step = 0, steps
 			roots = for o in selection where getUserProp o "MaxCarRig" == true collect o
 			if roots.count == 0 do roots = for o in objects where getUserProp o "MaxCarRig" == true and not o.isHidden collect o
-			fromT = if rbBakeRange.state == 2 then (amin spBakeFrom.value spBakeTo.value) as time else animationRange.start
-			toT = if rbBakeRange.state == 2 then (amax spBakeFrom.value spBakeTo.value) as time else animationRange.end
+			fromT = if MaxCarRig_Bake.rbBakeRange.state == 2 then (amin MaxCarRig_Bake.spBakeFrom.value MaxCarRig_Bake.spBakeTo.value) as time else animationRange.start
+			toT = if MaxCarRig_Bake.rbBakeRange.state == 2 then (amax MaxCarRig_Bake.spBakeFrom.value MaxCarRig_Bake.spBakeTo.value) as time else animationRange.end
 			for f = fromT to toT do append frames f
 			if roots.count == 0 then messageBox "No rigs to bake (hidden rigs are already baked)." title:"Car Rig"
 			else if queryBox ("Bake " + roots.count as string + " rig(s), frames " + ((fromT.frame as integer) as string) + " to " + ((toT.frame as integer) as string) + "?\n\n" + \
@@ -2365,7 +2331,7 @@ ca.metre = units.decodeValue "1m"
 		)
 		-- Quick speed test: times the rig root, the aim and one helper of each kind over 3 frames, then the
 		-- viewport redraw with the car shown and hidden. Esc or Cancel stops it; what was measured is kept.
-		on btnSpeed pressed do (
+		fn speedTest = (
 			local root, all, carParts, wasHidden, aimH, h, t0, tNow, frames = 3, start, span, probes, kinds, hit, i, k, stopped, timeAt
 			root = (for o in selection where getUserProp o "MaxCarRig" == true collect o)[1]
 			if root == undefined then messageBox "Select a rig first (the ..._CarRig rectangle)." title:"Car Rig"
@@ -2417,7 +2383,7 @@ ca.metre = units.decodeValue "1m"
 			)
 		)
 		-- Writes the real numbers behind the steering at the current frame, for bug reports.
-		on btnCheck pressed do (
+		fn checkSteering = (
 			local root, tm, h, aimH, a, all, rel
 			root = (for o in selection where getUserProp o "MaxCarRig" == true collect o)[1]
 			if root == undefined then messageBox "Select a rig first (the ..._CarRig rectangle)." title:"Car Rig"
@@ -2452,7 +2418,7 @@ ca.metre = units.decodeValue "1m"
 				messageBox "Steering check written. Press Open log and send me the Check steering lines." title:"Car Rig"
 			)
 		)
-		on btnLog pressed do (
+		fn openLog = (
 			if doesFileExist logPath then shellLaunch logPath "" else messageBox ("No log yet: " + logPath) title:"Car Rig"
 		)
 		on btnBottomMake pressed do (
@@ -2583,27 +2549,36 @@ ca.metre = units.decodeValue "1m"
 		)
 		on btnBuild pressed do buildCurrent()
 
-		-- Build all cars: every car in the scene with a BODY name (BODY, BODY001...) that is not rigged yet is found
-		-- and rigged in turn, as Auto detect then Build would: its own wheels and BOTTOM, the CAR PATH it sits
-		-- nearest the start of, and CAR SURFACE as ground. One report at the end lists what was built and what was not.
-		on btnBuildAll pressed do (
-			local bodies, built = #(), failed = #(), r, res
-			bodies = for n in objects where carKey n #("BODY", "CAR_BODY") != undefined and not inRig n collect n
-			-- A BODY inside another BODY is part of that car.
-			bodies = for b in bodies where (for o in bodies where o != b and findItem (withDescendants #(o)) b != 0 collect o).count == 0 collect b
-			if bodies.count == 0 then messageBox "No cars to rig. Each car needs a part named BODY (BODY001 and so on for copies), and cars already rigged are skipped." title:"Car Rig"
-			else if queryBox ("Rig " + bodies.count as string + " car(s)?\n\n" + listText (for b in bodies collect b.name) + "\n\nEach takes the CAR PATH it sits nearest the start of, or a straight 30 m spline if there is none.") title:"Car Rig" do (
-				logLine ("Build all cars: " + names bodies)
-				for b in bodies where isValidNode b do (
-					r = detectCar (withDescendants #(b)) nearestPath:true
-					res = buildCurrent batch:true
-					if res[1] != undefined then append built res[1] else append failed (b.name + ": " + res[2] as string)
-				)
-				if built.count > 0 do select built
-				messageBox ("Built " + built.count as string + " rig(s)." + (if failed.count > 0 then ("\n\nNot built:\n" + listText failed) else "") + "\n\nDetails are in the log.") title:"Car Rig"
-			)
+		-- Several cars. The Several cars window (MaxCarRig_Cars, below) lists each car as slots
+		-- #(body, FL, FR, RL, RR, BOTTOM, spline) and builds them through these.
+		-- Every car in the scene with a BODY name (BODY, RED_BODY, BODY_2...) not rigged yet; a BODY inside
+		-- another BODY is part of that car.
+		fn findBodies = (
+			local bodies = for n in objects where carKey n #("BODY", "CAR_BODY") != undefined and not inRig n collect n
+			for b in bodies where (for o in bodies where o != b and findItem (withDescendants #(o)) b != 0 collect o).count == 0 collect b
 		)
-
+		-- One car's slots, found as Auto detect would (no BOTTOM is made yet: Build makes it if the slot is empty).
+		fn detectSlots body = (
+			pathShape = undefined
+			detectCar (withDescendants #(body)) nearestPath:true newBottom:false
+			#(body) + (for w in wheelNodes collect w) + #(bottomNode, pathShape)
+		)
+		-- Builds one car from its slots. Returns #(rig root or undefined, error text or undefined).
+		fn buildFromSlots sl = (
+			local r
+			resetCar()
+			carNodes = if isValidNode sl[1] then withDescendants #(sl[1]) else #()
+			for i = 1 to 4 do wheelNodes[i] = if isValidNode sl[i + 1] then sl[i + 1] else undefined
+			bottomNode = if isValidNode sl[6] then sl[6] else undefined
+			if bottomNode == undefined and carNodes.count > 0 do undo "Create BOTTOM" on (bottomNode = makeBottom carNodes)
+			pathShape = if isValidNode sl[7] then sl[7] else undefined
+			if (for w in wheelNodes where w != undefined collect w).count == 4 and groundList.count > 0 then rbMode.state = 3
+			else if rbMode.state == 3 do rbMode.state = 2
+			r = buildCurrent batch:true
+			-- buildCurrent forgets the car after a build; the slots keep what was used.
+			if r[1] == undefined do resetCar()
+			r
+		)
 		-- A camera mount under the rig root, and under it a camera: a new one behind and above the car looking at
 		-- it (camType 1 Standard, 2 V-Ray Physical, 3 3ds Max Physical), an existing camera attached where it
 		-- stands (camTm undefined), or a kept one put back where it was on the car (camTm and tgtTm = its and
@@ -2819,34 +2794,6 @@ ca.metre = units.decodeValue "1m"
 					rebuildRig r (nodesFrom (rawProp r "MaxCarRig_inPath"))[1] (rigGrounds r)
 				)
 		)
-		on btnEditAdd pressed do (
-			global MaxCarRig_editRoot
-			if selection.count == 0 then messageBox "Select the new ground objects in the viewport first, then press Add selected." title:"Car Rig"
-			else doChange MaxCarRig_editRoot #add (for o in selection collect o)
-		)
-		on btnEditDel pressed do (
-			global MaxCarRig_editRoot
-			if lbEditGround.selection > 0 do doChange MaxCarRig_editRoot #remove lbEditGround.selection
-		)
-		on btnEditSurf pressed do (
-			global MaxCarRig_editRoot
-			doChange MaxCarRig_editRoot #surface undefined
-		)
-		-- Every selected rig moves to the new spline (settings and keys kept), or the rig the panel follows.
-		on pbEditPath picked o do (
-			global MaxCarRig_editRoot
-			local roots, done = #()
-			roots = for r in selection where getUserProp r "MaxCarRig" == true collect r
-			if roots.count == 0 and isValidNode MaxCarRig_editRoot do roots = #(MaxCarRig_editRoot)
-			if roots.count == 0 then messageBox "Select the rigs first (their ..._CarRig rectangles), then pick the new spline." title:"Car Rig"
-			else (
-				for r in roots where isValidNode r do (
-					doChange r #path o
-					if isValidNode MaxCarRig_editRoot do append done MaxCarRig_editRoot
-				)
-				if done.count > 1 do select done
-			)
-		)
 		on MaxCarRig_UI close do callbacks.removeScripts id:#MaxCarRigSel
 
 		on btnRemove pressed do (
@@ -2857,9 +2804,290 @@ ca.metre = units.decodeValue "1m"
 		)
 	)
 
+	-- Several cars: every car found is a branch of the tree with its parts as slots. Drag a part onto another slot
+	-- (in the same car or another one) to swap the two, or select a slot and pick its object in the scene. Then
+	-- build the selected car or all of them; each car shows whether it was built. Building goes through the main
+	-- window (MaxCarRig_UI), with its ground, options and layer settings.
+	rollout MaxCarRig_Cars "Several cars: list, fix, build" width:540
+	(
+		-- cars[i] = #(slots, status). slots: #(body, FL, FR, RL, RR, BOTTOM, spline); status "" until built or failed.
+		local cars = #(), dragTag = undefined, built = #()
+		local slotNames = #("Body", "Front left", "Front right", "Rear left", "Rear right", "BOTTOM", "Spline")
+
+		label lblHelp1 "Detect lists every car not rigged yet. To fix a part, drag it onto another slot" align:#left
+		label lblHelp2 "(the two swap), or select a slot and pick from the scene. Double-click selects it." align:#left
+		button btnDetect "Detect cars" width:134 height:30 across:3
+		button btnAddCar "Add empty car" width:134 height:30
+		button btnDelCar "Remove from list" width:134 height:30
+		dotNetControl tv "System.Windows.Forms.TreeView" width:420 height:360
+		pickbutton pbSlot "Pick from scene for the selected slot" width:280 height:28 across:2
+		button btnClearSlot "Clear slot" width:134 height:28
+		button btnBuildOne "Build selected car" width:420 height:44
+		button btnBuildAll "Build all listed cars" width:420 height:30
+
+		fn dnColour r g b = (dotNetClass "System.Drawing.Color").FromArgb r g b
+		fn joinText items = (
+			local t = ""
+			for i = 1 to items.count do t += (if i > 1 then ", " else "") + items[i]
+			t
+		)
+		-- The selected tree entry as #(car) or #(car, slot), or undefined.
+		fn chosen = (
+			local n = tv.SelectedNode
+			if n == undefined then undefined else for x in filterString (n.Tag as string) "_" collect (x as integer)
+		)
+		fn isBuilt c = cars[c][2] != "" and matchPattern cars[c][2] pattern:"built*"
+		fn fillTree = (
+			local tn, sn, sl, miss, n, txt, sel = chosen()
+			tv.BeginUpdate()
+			tv.Nodes.Clear()
+			for c = 1 to cars.count do (
+				sl = cars[c][1]
+				miss = for k = 1 to 5 where not isValidNode sl[k] collect slotNames[k]
+				txt = "Car " + c as string + ":  " + (if isValidNode sl[1] then sl[1].name else "(no body)") + "   -   " + \
+					(if cars[c][2] != "" then cars[c][2] else if miss.count == 0 then "ready" else ("missing " + joinText miss))
+				tn = tv.Nodes.Add txt
+				tn.Tag = c as string
+				if isBuilt c then tn.ForeColor = dnColour 140 140 140
+				else if miss.count > 0 do tn.ForeColor = dnColour 255 140 60
+				for k = 1 to 7 do (
+					n = sl[k]
+					txt = slotNames[k] + ":  " + (if isValidNode n then n.name else if k == 6 then "(made at build)" else if k == 7 then "(straight 30 m spline made at build)" else "(missing)")
+					sn = tn.Nodes.Add txt
+					sn.Tag = c as string + "_" + k as string
+					if isBuilt c then sn.ForeColor = dnColour 140 140 140
+					else if not isValidNode n and k <= 5 do sn.ForeColor = dnColour 255 140 60
+				)
+				tn.Expand()
+			)
+			tv.EndUpdate()
+			if sel != undefined and sel[1] <= cars.count do
+				tv.SelectedNode = if sel.count > 1 then tv.Nodes.Item[sel[1] - 1].Nodes.Item[sel[2] - 1] else tv.Nodes.Item[sel[1] - 1]
+		)
+		-- A part may sit in one slot only: a later car loses a part an earlier car already has.
+		fn dedupe = (
+			local seen = #()
+			for c in cars do for k = 1 to 6 do (
+				if isValidNode c[1][k] then (if findItem seen c[1][k] != 0 then c[1][k] = undefined else append seen c[1][k])
+			)
+		)
+		fn canChange c = (
+			if isBuilt c do messageBox ("Car " + c as string + " is already built. Remove its rig in the main window to change it.") title:"Car Rig"
+			not isBuilt c
+		)
+		-- Swaps two slots (dragged a onto b). Dropped on a car's own line, it swaps with the same slot of that car.
+		fn swapSlots a b = (
+			local t
+			if a != undefined and b != undefined and a.count == 2 do (
+				if b.count == 1 do b = #(b[1], a[2])
+				if (a[1] != b[1] or a[2] != b[2]) and canChange a[1] and canChange b[1] do (
+					t = cars[a[1]][1][a[2]]
+					cars[a[1]][1][a[2]] = cars[b[1]][1][b[2]]
+					cars[b[1]][1][b[2]] = t
+					fillTree()
+				)
+			)
+		)
+		fn buildCar c = (
+			local r
+			if isValidNode cars[c][1][1] and not isBuilt c do (
+				r = MaxCarRig_UI.buildFromSlots cars[c][1]
+				cars[c][2] = if r[1] != undefined then ("built " + r[1].name) else ("not built: " + r[2] as string)
+				if r[1] != undefined do append built r[1]
+			)
+		)
+
+		-- Detect and Build go through the main window, so it must be open.
+		fn mainOpen = (
+			local ok = MaxCarRig_UI != undefined and MaxCarRig_UI.open
+			if not ok do messageBox "Open the Car Rig tool first (SCR button): this list builds through it." title:"Car Rig"
+			ok
+		)
+		on MaxCarRig_Cars open do (
+			tv.AllowDrop = true
+			tv.HideSelection = false
+			tv.ItemHeight = 22
+			tv.Font = dotNetObject "System.Drawing.Font" "Segoe UI" 9
+			-- In Max's own colours, as the main window.
+			try (tv.BackColor = MaxCarRig_UI.uiColour #window; tv.ForeColor = MaxCarRig_UI.uiColour #windowText) catch (
+				try (tv.BackColor = MaxCarRig_UI.uiColour #background; tv.ForeColor = MaxCarRig_UI.uiColour #text) catch ())
+		)
+		on btnDetect pressed do if mainOpen() do (
+			cars = for b in MaxCarRig_UI.findBodies() collect #(MaxCarRig_UI.detectSlots b, "")
+			dedupe()
+			fillTree()
+			if cars.count == 0 do messageBox "No cars found. Each car needs a part named BODY (RED_BODY, BODY_2...), and cars already rigged are skipped. Or press Add empty car and pick its parts." title:"Car Rig"
+		)
+		on btnAddCar pressed do (
+			append cars #(#(undefined, undefined, undefined, undefined, undefined, undefined, undefined), "")
+			fillTree()
+			tv.SelectedNode = tv.Nodes.Item[cars.count - 1].Nodes.Item[0]
+		)
+		on btnDelCar pressed do (
+			local p = chosen()
+			if p != undefined do (deleteItem cars p[1]; fillTree())
+		)
+		on pbSlot picked o do (
+			local p = chosen()
+			if p == undefined or p.count < 2 then messageBox "Select a slot in the list first (Body, a wheel, BOTTOM or Spline)." title:"Car Rig"
+			else if p[2] == 7 and superClassOf o != Shape then messageBox "The Spline slot takes a spline." title:"Car Rig"
+			else if not mainOpen() then ()
+			else if MaxCarRig_UI.inRig o then messageBox (o.name + " is already part of a rig.") title:"Car Rig"
+			else if canChange p[1] do (
+				-- Taken from any other slot it was in, so it is never in two.
+				for c in cars do for k = 1 to 6 where c[1][k] == o do c[1][k] = undefined
+				cars[p[1]][1][p[2]] = o
+				fillTree()
+			)
+		)
+		on btnClearSlot pressed do (
+			local p = chosen()
+			if p != undefined and p.count == 2 and canChange p[1] do (cars[p[1]][1][p[2]] = undefined; fillTree())
+		)
+		-- Drag and drop: the dragged slot is remembered here rather than read back from the drag data.
+		on tv ItemDrag s e do (
+			dragTag = for x in filterString (e.Item.Tag as string) "_" collect (x as integer)
+			tv.DoDragDrop e.Item (dotNetClass "System.Windows.Forms.DragDropEffects").Move
+		)
+		on tv DragEnter s e do e.Effect = (dotNetClass "System.Windows.Forms.DragDropEffects").Move
+		on tv DragOver s e do e.Effect = (dotNetClass "System.Windows.Forms.DragDropEffects").Move
+		on tv DragDrop s e do (
+			local t = tv.GetNodeAt (tv.PointToClient (dotNetObject "System.Drawing.Point" e.X e.Y))
+			if t != undefined do swapSlots dragTag (for x in filterString (t.Tag as string) "_" collect (x as integer))
+			dragTag = undefined
+		)
+		on tv NodeMouseDoubleClick s e do (
+			local p = for x in filterString (e.Node.Tag as string) "_" collect (x as integer), n
+			n = if p.count == 2 then cars[p[1]][1][p[2]] else cars[p[1]][1][1]
+			if isValidNode n do select n
+		)
+		on btnBuildOne pressed do if mainOpen() do (
+			local p = chosen()
+			if p == undefined then messageBox "Select a car (or any of its parts) in the list first." title:"Car Rig"
+			else (
+				built = #()
+				buildCar p[1]
+				fillTree()
+				if built.count > 0 do select built
+			)
+		)
+		on btnBuildAll pressed do if mainOpen() do (
+			local todo = for c = 1 to cars.count where not isBuilt c and isValidNode cars[c][1][1] collect c
+			if todo.count == 0 then messageBox "Nothing to build. Press Detect cars first." title:"Car Rig"
+			else if queryBox ("Build " + todo.count as string + " car(s)?") title:"Car Rig" do (
+				built = #()
+				for c in todo do buildCar c
+				fillTree()
+				if built.count > 0 do select built
+				messageBox ("Built " + built.count as string + " of " + todo.count as string + ". Cars not built show why in the list; details are in the log.") title:"Car Rig"
+			)
+		)
+	)
+
+
+	-- The rest of the tool as folding panels under the main one (all in one floater, see on execute).
+	rollout MaxCarRig_Change "Change a built rig" width:540
+	(
+		fn isShape o = superClassOf o == Shape
+		group "Change a built rig (select its rig rectangle first)"
+		(
+			label lblEdit "No rig selected" align:#left
+			listbox lbEditGround height:3 width:514
+			button btnEditAdd "Add selected ground" width:250 height:26 across:2
+			button btnEditDel "Remove from list" width:250 height:26
+			button btnEditSurf "Add CAR SURFACE" width:250 height:26 across:2
+			pickbutton pbEditPath "New spline for selected rigs" filter:isShape width:250 height:26
+		)
+		on MaxCarRig_Change open do MaxCarRig_UI.showEditRig()
+		on btnEditAdd pressed do (
+			global MaxCarRig_editRoot
+			if selection.count == 0 then messageBox "Select the new ground objects in the viewport first, then press Add selected." title:"Car Rig"
+			else MaxCarRig_UI.doChange MaxCarRig_editRoot #add (for o in selection collect o)
+		)
+		on btnEditDel pressed do (
+			global MaxCarRig_editRoot
+			if MaxCarRig_Change.lbEditGround.selection > 0 do MaxCarRig_UI.doChange MaxCarRig_editRoot #remove MaxCarRig_Change.lbEditGround.selection
+		)
+		on btnEditSurf pressed do (
+			global MaxCarRig_editRoot
+			MaxCarRig_UI.doChange MaxCarRig_editRoot #surface undefined
+		)
+		-- Every selected rig moves to the new spline (settings and keys kept), or the rig the panel follows.
+		on pbEditPath picked o do (
+			global MaxCarRig_editRoot
+			local roots, done = #()
+			roots = for r in selection where getUserProp r "MaxCarRig" == true collect r
+			if roots.count == 0 and isValidNode MaxCarRig_editRoot do roots = #(MaxCarRig_editRoot)
+			if roots.count == 0 then messageBox "Select the rigs first (their ..._CarRig rectangles), then pick the new spline." title:"Car Rig"
+			else (
+				for r in roots where isValidNode r do (
+					MaxCarRig_UI.doChange r #path o
+					if isValidNode MaxCarRig_editRoot do append done MaxCarRig_editRoot
+				)
+				if done.count > 1 do select done
+			)
+		)
+	)
+
+	rollout MaxCarRig_Bake "Bake" width:540
+	(
+		group "Bake"
+		(
+			radiobuttons rbBakeRange labels:#("Timeline", "Custom range") columns:2 align:#left across:3
+			spinner spBakeFrom "From frame" type:#integer range:[-100000, 100000, 0] enabled:false
+			spinner spBakeTo "To" type:#integer range:[-100000, 100000, 100] enabled:false
+			button btnBake "Bake a copy of the selected rig" width:514 height:30
+			checkbox cbBakeReplace "Replace the rigs with keys on the car itself (no live rig left; undo to get it back)"
+			button btnBakeAll "Bake all rigs for Vantage / .vrscene (selected rigs, or all if none selected)" width:514 height:30 \
+				tooltip:"Keys every car part (and rig cameras) on every frame, so V-Ray scene export and Vantage get plain keyframes, not script controllers."
+		)
+		on rbBakeRange changed s do (
+			spBakeFrom.enabled = (s == 2)
+			spBakeTo.enabled = (s == 2)
+			if s == 2 do (
+				spBakeFrom.value = animationRange.start.frame as integer
+				spBakeTo.value = animationRange.end.frame as integer
+			)
+		)
+
+		on btnBake pressed do MaxCarRig_UI.bakeCopy()
+		on btnBakeAll pressed do MaxCarRig_UI.bakeAll()
+	)
+
+	-- Testing: measurements for fault-finding, written to the log.
+	rollout MaxCarRig_Test "Testing" width:540
+	(
+		button btnCheck "Check steering" width:165 height:26 across:3
+		button btnSpeed "Speed test" width:165 height:26
+		button btnLog "Open log" width:165 height:26
+		on btnCheck pressed do MaxCarRig_UI.checkSteering()
+		on btnSpeed pressed do MaxCarRig_UI.speedTest()
+		on btnLog pressed do MaxCarRig_UI.openLog()
+	)
+
+	rollout MaxCarRig_About "About" width:540
+	(
+		group "About"
+		(
+			label lblA0 "(c) 2026 Visualisation One. All rights reserved." align:#left
+			label lblA1 "Provided \"as is\", without warranty. To the extent permitted by law, the authors are" align:#left
+			label lblA2 "not liable for any loss or damage from using it. Back up your work." align:#left
+		)
+	)
+
+	-- One floater: Several cars and the one-car setup open at the top; the other panels fold away (click a
+	-- panel's title to open or close it).
 	on execute do (
 		try (destroyDialog MaxCarRig_UI) catch ()
-		createDialog MaxCarRig_UI
+		try (destroyDialog MaxCarRig_Cars) catch ()
+		try (closeRolloutFloater MaxCarRig_Floater) catch ()
+		MaxCarRig_Floater = newRolloutFloater "V1 Simple Car Rig 0.26.0" 572 (amin 1100 (sysInfo.desktopSize.y - 120))
+		addRollout MaxCarRig_Cars MaxCarRig_Floater
+		addRollout MaxCarRig_UI MaxCarRig_Floater
+		addRollout MaxCarRig_Change MaxCarRig_Floater rolledUp:true
+		addRollout MaxCarRig_Bake MaxCarRig_Floater rolledUp:true
+		addRollout MaxCarRig_Test MaxCarRig_Floater rolledUp:true
+		addRollout MaxCarRig_About MaxCarRig_Floater rolledUp:true
 		global MaxCarRig_changeLater
 		MaxCarRig_changeLater = MaxCarRig_UI.queueChange
 		MaxCarRig_UI.repairLoops()

@@ -41,7 +41,7 @@ Naming rule for several cars: give every part of one car the same name before th
 
 Prefix and number can be combined (RED_BODY_2). Short wheel names (FL, RR) take a number but not a prefix, so use the long names with a prefix. A car with no spline of its own shares the nearest one. CAR SURFACE is shared by all cars and needs no prefix.
 
-Fastest way: press Build all cars. It rigs every car with a BODY part that is not rigged yet, each on the CAR PATH it sits nearest the start of (or a straight 30 m spline if there is none), and reports what it built. To move cars to another spline later, select their rigs and press New spline for selected rigs: settings and keys are kept.
+Fastest way: the Several cars panel at the top of the tool. Press Detect cars and every car with a BODY part that is not rigged yet is listed with its parts: body, four wheels, BOTTOM and spline. Missing parts show in orange. To fix one, drag a part onto another slot (the two swap, in the same car or between cars), or select a slot and press Pick from scene for the selected slot. Double-click a part to select it in the scene. Then press Build selected car, or Build all listed cars; each car shows whether it was built and why not. A car with no spline gets a straight 30 m one, and an empty BOTTOM slot is made at build. To move cars to another spline later, select their rigs and press New spline for selected rigs: settings and keys are kept.
 
 ### Wheel pivots
 
@@ -52,6 +52,8 @@ Put each wheel's pivot in its centre: select the wheel, Hierarchy panel > Affect
 The car can face any world direction. With both front wheels picked, the tool works out which way the car faces from them. Without them, set Car front faces (world) to the axis the nose points along.
 
 ## 3. The tool window, top to bottom
+
+The tool is one window of folding panels: click a panel's title to open or close it. Several cars and One car: set up and build are open at the top; Change a built rig, Bake, Testing (Check steering, Speed test, Open log) and About start folded.
 
 ### Setup guide
 
@@ -96,7 +98,6 @@ The BOTTOM helper marks the point of the car that sits on the road. Create at ca
 ### Build, Refresh, Remove
 
 - Build rig: builds the rig. Undo works.
-- Build all cars: rigs every car with a BODY part that is not rigged yet, in one go.
 - Refresh selected rig: rebuilds the selected rig from the same car, spline and ground, keeping every setting and your Progress keys. Use it after editing the car.
 - Remove selected rig: takes the rig off and puts the car back where it was, in its old groups and on its old layers. Cameras you added stay.
 
