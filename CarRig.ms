@@ -1699,7 +1699,7 @@ ca.metre = units.decodeValue "1m"
 		button btnGuide "Setup guide" width:514 height:26
 		group "Car and path"
 		(
-			button btnAuto "Auto detect by name" width:250 height:30 across:2
+			button btnAuto "Auto detect by name" width:250 height:30 across:2 tooltip:"Several cars: give each car's parts one prefix (RED_BODY, RED_FRONT_LEFT, RED_CAR_PATH) or one number (BODY_2, FRONT_LEFT_2). Select a car first to pick it."
 			button btnCar "Use selection as car" width:250 height:30
 			label lblCar "No car set" align:#left across:2
 			pickbutton pbPath "Pick spline" filter:shapeFilt autoDisplay:true width:250 height:26
@@ -1740,7 +1740,7 @@ ca.metre = units.decodeValue "1m"
 		checkbox cbRigLayer "Put the rig and car on their own layer (untick to leave them where they are)" checked:true
 		-- Build is the main action: full width and tallest. Refresh and Remove sit under it, smaller.
 		button btnBuild "Build rig" width:514 height:46 offset:[0,6]
-		button btnBuildAll "Build all cars (every BODY not rigged yet)" width:514 height:30
+		button btnBuildAll "Build all cars (every BODY not rigged yet)" width:514 height:30 tooltip:"Rigs every car not rigged yet. Each car's parts share a prefix (RED_BODY, RED_FRONT_LEFT, RED_CAR_PATH) or a number (BODY_2, FRONT_LEFT_2, CAR_PATH_2)."
 		button btnRefresh "Refresh selected rig" width:250 height:30 across:2
 		button btnRemove "Remove selected rig" width:250 height:30
 		group "Change a built rig (select its rig rectangle first)"
@@ -1988,12 +1988,29 @@ ca.metre = units.decodeValue "1m"
 			while k > 1 and t[k] == "_" do k -= 1
 			substring t 1 k
 		)
+		-- Naming several cars: the parts of one car share a name before the part (RED_BODY, RED_FRONT_LEFT,
+		-- RED_CAR_PATH) or a number after it (BODY_2, FRONT_LEFT_2, CAR_PATH_2; clones get BODY001, FRONT_LEFT001).
+		-- Returns that car key ("RED#", "#2", "#" for plain names), or undefined if the name is not one of tags.
+		-- Only long names take a prefix: FL, RR and the like stay exact so ordinary meshes are not mistaken.
+		fn carKey n tags = (
+			local t = tagOf n, raw = rawTag n, num, hit = undefined, best = 0
+			num = substituteString (substring raw (t.count + 1) -1) "_" ""
+			for g in tags where g.count > best do (
+				if t == g then (hit = ""; best = g.count)
+				else if g.count > 2 and t.count > g.count + 1 and substring t (t.count - g.count) -1 == "_" + g do (
+					hit = substring t 1 (t.count - g.count - 1)
+					best = g.count
+				)
+			)
+			if hit == undefined then undefined else hit + "#" + num
+		)
 		-- With several cars in the scene: parts already in a rig are skipped, then parts in pool win (the
-		-- selection, or the car found), then exact names over numbered ones, then the nearest to centre.
-		fn findTagged tags pool:#() centre:undefined = (
-			local best = undefined, bestKey, k
-			for n in objects where findItem tags (tagOf n) != 0 and not inRig n do (
-				k = #((if findItem pool n != 0 then 0 else 1), (if findItem tags (rawTag n) != 0 then 0 else 1), (if centre == undefined then 0.0 else distance n.center centre))
+		-- selection, or the car found), then parts with the car's key, then exact names over numbered ones,
+		-- then the nearest to centre.
+		fn findTagged tags pool:#() centre:undefined key:undefined = (
+			local best = undefined, bestKey, k, nk
+			for n in objects where (nk = carKey n tags) != undefined and not inRig n do (
+				k = #((if findItem pool n != 0 then 0 else 1) * 2 + (if key != undefined and nk == key then 0 else 1), (if findItem tags (rawTag n) != 0 then 0 else 1), (if centre == undefined then 0.0 else distance n.center centre))
 				if best == undefined or k[1] < bestKey[1] or (k[1] == bestKey[1] and (k[2] < bestKey[2] or (k[2] == bestKey[2] and k[3] < bestKey[3]))) do (
 					best = n
 					bestKey = k
@@ -2020,7 +2037,9 @@ ca.metre = units.decodeValue "1m"
 			"    BODY = the car body. The whole car can be one group, with the wheel groups inside it.\n" + \
 			"    FRONT_LEFT, FRONT_RIGHT, BACK_LEFT, BACK_RIGHT = the wheels (groups are fine)\n" + \
 			"    CAR PATH = the spline to drive along\n" + \
-			"    CAR SURFACE = the road or ground (CAR SURFACE001, CAR SURFACE Kerb... all count)\n\n" + \
+			"    CAR SURFACE = the road or ground (CAR SURFACE001, CAR SURFACE Kerb... all count)\n" + \
+			"    Several cars: one prefix per car (RED_BODY, RED_FRONT_LEFT, RED_CAR_PATH) or one\n" + \
+			"    number per car (BODY_2, FRONT_LEFT_2, CAR_PATH_2). Then press Build all cars.\n\n" + \
 			"2. Put each wheel's pivot in its centre:\n" + \
 			"    Hierarchy > Affect Pivot Only > Center to Object.\n\n" + \
 			"3. Press Auto detect by name, or select the car and press Use selection as car\n" + \
@@ -2048,21 +2067,22 @@ ca.metre = units.decodeValue "1m"
 		-- car's BODY for Build all cars). nearestPath: take the CAR PATH whose start is nearest this car (Build all
 		-- cars, so each car drives the spline it sits on). Returns #(found, missing) for the report.
 		fn detectCar sel nearestPath:false = (
-			local body, w, surf, surfs, found = #(), missing = #(), i, bb, centre, used, d, best
+			local body, w, surf, surfs, found = #(), missing = #(), i, bb, centre, used, d, best, key
 			local pbs = #(pbFL, pbFR, pbRL, pbRR), cornerNames = #("FL", "FR", "RL", "RR"), pathTags = #("CAR_PATH", "PATH")
 
 			resetCar()
 			body = findTagged #("BODY", "CAR_BODY") pool:sel
+			key = if body == undefined then undefined else carKey body #("BODY", "CAR_BODY")
 			if body != undefined then (
 				carNodes = withDescendants #(body)
 				lblCar.text = carNodes.count as string + " object(s): " + body.name
 				append found ("car " + body.name + " (" + carNodes.count as string + " parts)")
 			) else append missing "BODY"
 
-			-- Wheels inside this car win, then the nearest to it.
+			-- Wheels inside this car win, then wheels named for it (RED_FRONT_LEFT for RED_BODY), then the nearest.
 			centre = if carNodes.count > 0 then (bb = bboxOf carNodes; (bb[1] + bb[2]) / 2) else undefined
 			for i = 1 to 4 do (
-				w = findTagged wheelTags[i] pool:carNodes centre:centre
+				w = findTagged wheelTags[i] pool:carNodes centre:centre key:key
 				if w != undefined then (
 					wheelNodes[i] = w
 					pbs[i].object = w
@@ -2070,19 +2090,21 @@ ca.metre = units.decodeValue "1m"
 				) else append missing wheelTags[i][1]
 			)
 
-			-- A selected spline wins, then one no rig drives yet, then any (cars can share one spline).
+			-- A selected spline wins, then one named for this car (RED_CAR_PATH, CAR_PATH_2), then (Build all cars)
+			-- the one whose start is nearest, then one no rig drives yet, then any (cars can share one spline).
 			used = for r in objects where getUserProp r "MaxCarRig" == true and rawProp r "MaxCarRig_inPath" != undefined collect (nodesFrom (rawProp r "MaxCarRig_inPath"))[1]
 			w = undefined
-			if nearestPath and centre != undefined do (
+			for n in objects where w == undefined and shapeFilt n and findItem sel n != 0 and carKey n pathTags != undefined do w = n
+			if key != undefined do for n in objects where w == undefined and shapeFilt n and not inRig n and carKey n pathTags == key do w = n
+			if w == undefined and nearestPath and centre != undefined do (
 				best = 1e30
-				for n in objects where shapeFilt n and findItem pathTags (tagOf n) != 0 and not inRig n do (
+				for n in objects where shapeFilt n and carKey n pathTags != undefined and not inRig n do (
 					d = try (distance [centre.x, centre.y, 0] ((in coordsys world getKnotPoint n 1 1) * [1, 1, 0])) catch (1e30)
 					if d < best do (best = d; w = n)
 				)
 			)
-			for n in objects where w == undefined and shapeFilt n and findItem sel n != 0 and findItem #("CAR_PATH", "PATH") (tagOf n) != 0 do w = n
-			for n in objects where w == undefined and shapeFilt n and findItem used n == 0 and findItem #("CAR_PATH", "PATH") (tagOf n) != 0 do w = n
-			if w == undefined do w = findTagged #("CAR_PATH", "PATH")
+			for n in objects where w == undefined and shapeFilt n and findItem used n == 0 and carKey n pathTags != undefined do w = n
+			if w == undefined do w = findTagged pathTags
 			if w != undefined and shapeFilt w then (
 				pathShape = w
 				pbPath.object = w
@@ -2201,7 +2223,7 @@ ca.metre = units.decodeValue "1m"
 			carNodes = for o in selection collect o
 			inside = withDescendants carNodes
 			for i = 1 to 4 do (
-				w = (for n in inside where findItem wheelTags[i] (tagOf n) != 0 collect n)[1]
+				w = (for n in inside where carKey n wheelTags[i] != undefined collect n)[1]
 				if w != undefined do (
 					wheelNodes[i] = w
 					pbs[i].object = w
@@ -2477,7 +2499,7 @@ ca.metre = units.decodeValue "1m"
 		-- nearest the start of, and CAR SURFACE as ground. One report at the end lists what was built and what was not.
 		on btnBuildAll pressed do (
 			local bodies, built = #(), failed = #(), r, res
-			bodies = for n in objects where findItem #("BODY", "CAR_BODY") (tagOf n) != 0 and not inRig n collect n
+			bodies = for n in objects where carKey n #("BODY", "CAR_BODY") != undefined and not inRig n collect n
 			-- A BODY inside another BODY is part of that car.
 			bodies = for b in bodies where (for o in bodies where o != b and findItem (withDescendants #(o)) b != 0 collect o).count == 0 collect b
 			if bodies.count == 0 then messageBox "No cars to rig. Each car needs a part named BODY (BODY001 and so on for copies), and cars already rigged are skipped." title:"Car Rig"

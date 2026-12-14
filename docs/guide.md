@@ -31,6 +31,16 @@ Auto detect finds parts by name. Spaces, dashes and upper or lower case do not m
 
 Copies of a car keep working: a number on the end of a name is ignored, so BODY001 and FRONT_LEFT001 are found like BODY and FRONT_LEFT. Select any part of the next car, press Auto detect by name, then Build rig. Parts already in a rig are skipped, wheels inside or nearest the car win, and each car gets its own BOTTOM. After each build the tool forgets that car, ready for the next. Cars can share one spline and one road, each with its own speed and settings.
 
+Naming rule for several cars: give every part of one car the same name before the part, or the same number after it. Plain names (BODY, FRONT_LEFT, CAR PATH) still work for the first car.
+
+| Car | Body | Wheels | Spline |
+| --- | --- | --- | --- |
+| Prefix style | RED_BODY | RED_FRONT_LEFT, RED_FRONT_RIGHT, RED_BACK_LEFT, RED_BACK_RIGHT | RED_CAR_PATH |
+| Number style | BODY_2 | FRONT_LEFT_2, FRONT_RIGHT_2, BACK_LEFT_2, BACK_RIGHT_2 | CAR_PATH_2 |
+| Clones | BODY001 | FRONT_LEFT001 and so on | CAR_PATH001 |
+
+Prefix and number can be combined (RED_BODY_2). Short wheel names (FL, RR) take a number but not a prefix, so use the long names with a prefix. A car with no spline of its own shares the nearest one. CAR SURFACE is shared by all cars and needs no prefix.
+
 Fastest way: press Build all cars. It rigs every car with a BODY part that is not rigged yet, each on the CAR PATH it sits nearest the start of (or a straight 30 m spline if there is none), and reports what it built. To move cars to another spline later, select their rigs and press New spline for selected rigs: settings and keys are kept.
 
 ### Wheel pivots
