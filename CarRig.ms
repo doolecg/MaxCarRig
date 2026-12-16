@@ -377,31 +377,39 @@ buttonText:"SCR"
 		local rayFns = @"-- Ray tests use a voxel grid per ground object (RayMeshGridIntersect), built once and kept
 	-- in a global; plain intersectRay tests every face on every frame and makes playback lag.
 	-- A grid is rebuilt when its object moves or its face count changes.
-	global MaxCarRig_grids
-	-- The ray grid for ground object g, built on first use.
+	global MaxCarRig_grids2, MaxCarRig_rayMemo, MaxCarRig_rayMemoN
+	-- The ray grid entry for ground object g, built on first use: #(g, transform, face count, grid, last
+	-- checked, box min, box max). Whether g moved or changed is checked at most once a second: reading its
+	-- transform, face count and box on every ray was most of the playback time.
 	fn gridFor g =
 	(
-		local rm, key, i
-		if MaxCarRig_grids == undefined do MaxCarRig_grids = #()
-		key = #(g.transform as string, (getPolygonCount g)[1])
-		for i = MaxCarRig_grids.count to 1 by -1 do
+		local e, rm, i, now = timeStamp()
+		if MaxCarRig_grids2 == undefined do MaxCarRig_grids2 = #()
+		for i = MaxCarRig_grids2.count to 1 by -1 where not isValidNode MaxCarRig_grids2[i][1] do deleteItem MaxCarRig_grids2 i
+		for i = MaxCarRig_grids2.count to 1 by -1 where e == undefined and MaxCarRig_grids2[i][1] == g do
 		(
-			if not isValidNode MaxCarRig_grids[i][1] then deleteItem MaxCarRig_grids i
-			else if MaxCarRig_grids[i][1] == g do
+			e = MaxCarRig_grids2[i]
+			if now < e[5] or now - e[5] > 1000 do
 			(
-				if MaxCarRig_grids[i][2] == key[1] and MaxCarRig_grids[i][3] == key[2] then rm = MaxCarRig_grids[i][4]
-				else deleteItem MaxCarRig_grids i
+				e[5] = now
+				if e[2] != (g.transform as string) or e[3] != (getPolygonCount g)[1] do
+				(
+					deleteItem MaxCarRig_grids2 i
+					e = undefined
+					MaxCarRig_rayMemo = undefined
+				)
 			)
 		)
-		if rm == undefined do
+		if e == undefined do
 		(
 			rm = RayMeshGridIntersect()
 			rm.Initialize 40
 			rm.addNode g
 			rm.buildGrid()
-			append MaxCarRig_grids #(g, key[1], key[2], rm)
+			e = #(g, g.transform as string, (getPolygonCount g)[1], rm, now, g.min, g.max)
+			append MaxCarRig_grids2 e
 		)
-		rm
+		e
 	)
 	-- False for ground that hangs under a rig (another car's body or wheels). Its place depends on that rig, so
 	-- reading it here made two cars that use each other as ground loop until Max's call stack overflowed.
@@ -418,29 +426,51 @@ buttonText:"SCR"
 		ok
 	)
 	-- The highest ground hit straight below point p (rays start rayUp above it), or undefined.
+	-- Each answer is remembered by where the ray starts (to half a percent of rayUp) and which grounds it
+	-- tests: the body, suspension and spin scripts, and the next frames, cast the same rays again.
 	fn castDown grounds p rayUp =
 	(
-		local best = undefined, o, rm, n, i, d, tries, lift
-		-- If nothing is hit (the spline dips under the road there), try again from 100 times higher.
-		for tries = 1 to 2 while best == undefined do
+		local best = undefined, o, e, rm, n, i, d, tries, lift, q, key, kept
+		q = amax 0.001 (rayUp * 0.005)
+		key = ((floor (p.x / q)) as integer) as string + (#x as string) + ((floor (p.y / q)) as integer) as string + (#y as string) + \
+			((floor (p.z / (q * 50.0))) as integer) as string + (#r as string) + (rayUp as string)
+		for g in grounds where isValidNode g do key += (#g as string) + (g.inode.handle as string)
+		if MaxCarRig_rayMemo == undefined or MaxCarRig_rayMemoN == undefined or MaxCarRig_rayMemoN > 200000 do
 		(
-			lift = if tries == 1 then rayUp else (amax 1.0 rayUp) * 100.0
-			o = p + [0, 0, lift]
-			for g in grounds where isValidNode g and p.x >= g.min.x and p.x <= g.max.x and p.y >= g.min.y and p.y <= g.max.y do
+			MaxCarRig_rayMemo = Dictionary #string
+			MaxCarRig_rayMemoN = 0
+		)
+		if HasDictValue MaxCarRig_rayMemo key do kept = GetDictValue MaxCarRig_rayMemo key
+		if kept != undefined then kept[1]
+		else
+		(
+			-- If nothing is hit (the spline dips under the road there), try again from 100 times higher.
+			for tries = 1 to 2 while best == undefined do
 			(
-				rm = gridFor g
-				-- Both sides of every face count: imported or built ground often has faces pointing down, and
-				-- one-sided rays went straight through it. The closest hit from above is still the top surface.
-				n = rm.intersectRay o [0,0,-1] true
-				if n > 0 do
+				lift = if tries == 1 then rayUp else (amax 1.0 rayUp) * 100.0
+				o = p + [0, 0, lift]
+				for g in grounds where isValidNode g do
 				(
-					i = rm.getClosestHit()
-					d = rm.getHitDist i
-					if best == undefined or (o.z - d) > best.pos.z do best = ray (o - [0,0,d]) (rm.getHitNormal i)
+					e = gridFor g
+					if p.x >= e[6].x and p.x <= e[7].x and p.y >= e[6].y and p.y <= e[7].y do
+					(
+						rm = e[4]
+						-- Both sides of every face count: imported or built ground often has faces pointing down, and
+						-- one-sided rays went straight through it. The closest hit from above is still the top surface.
+						n = rm.intersectRay o [0,0,-1] true
+						if n > 0 do
+						(
+							i = rm.getClosestHit()
+							d = rm.getHitDist i
+							if best == undefined or (o.z - d) > best.pos.z do best = ray (o - [0,0,d]) (rm.getHitNormal i)
+						)
+					)
 				)
 			)
+			PutDictValue MaxCarRig_rayMemo key #(best)
+			MaxCarRig_rayMemoN += 1
+			best
 		)
-		best
 	)
 	-- A tyre is round and has width, so it meets a kerb or bump before its centre is over it and rolls up the
 	-- edge instead of sinking into it. Ground is sampled along both tyre edges at points fixed in the world (a
@@ -1376,10 +1406,18 @@ buttonText:"SCR"
 		)
 
 		-- A yellow BOTTOM helper under the middle of the car, on its lowest point.
-		fn makeBottom cars = (
-			local bb = bboxOf cars
+		-- With the wheels given, BOTTOM goes at the lowest point of the tyres: the body's underside sits a ground
+		-- clearance higher, and a BOTTOM there sank every tyre into the road by that much.
+		fn makeBottom cars wheels:#() = (
+			local bb = bboxOf cars, wb, z, ws = #()
 			local c = (bb[1] + bb[2]) / 2
-			Point name:(uniqueName "CarRig_BOTTOM") pos:[c.x, c.y, bb[1].z] \
+			for w in wheels where isValidNode w do append ws w
+			z = bb[1].z
+			if ws.count > 0 do (
+				wb = bboxOf (withDescendants ws)
+				z = wb[1].z
+			)
+			Point name:(uniqueName "CarRig_BOTTOM") pos:[c.x, c.y, z] \
 				size:((amin (bb[2].x - bb[1].x) (bb[2].y - bb[1].y)) * 0.3) \
 				box:true cross:true axisTripod:false centerMarker:false wirecolor:yellow
 		)
@@ -2069,8 +2107,10 @@ ca.metre = units.decodeValue "1m"
 		)
 		fn onGroundChanged g = (
 			local i
-			global MaxCarRig_grids
+			global MaxCarRig_grids, MaxCarRig_grids2, MaxCarRig_rayMemo
 			if MaxCarRig_grids != undefined do for i = MaxCarRig_grids.count to 1 by -1 where MaxCarRig_grids[i][1] == g do deleteItem MaxCarRig_grids i
+			if MaxCarRig_grids2 != undefined do for i = MaxCarRig_grids2.count to 1 by -1 where MaxCarRig_grids2[i][1] == g do deleteItem MaxCarRig_grids2 i
+			MaxCarRig_rayMemo = undefined
 		)
 		fn watchRigs = (
 			local splines = #(), grounds = #(), h, ca
@@ -2325,7 +2365,7 @@ ca.metre = units.decodeValue "1m"
 				for n in objects where w == undefined and matchPattern n.name pattern:"CarRig_BOTTOM*" and findItem carNodes n == 0 and not inRig n \
 					and n.pos.x >= bb[1].x and n.pos.x <= bb[2].x and n.pos.y >= bb[1].y and n.pos.y <= bb[2].y do w = n
 			)
-			if w == undefined and carNodes.count > 0 and newBottom do undo "Create BOTTOM" on (w = makeBottom carNodes)
+			if w == undefined and carNodes.count > 0 and newBottom do undo "Create BOTTOM" on (w = makeBottom carNodes wheels:wheelNodes)
 			if w != undefined do (
 				bottomNode = w
 				append found ("BOTTOM " + w.name)
@@ -3146,7 +3186,7 @@ ca.metre = units.decodeValue "1m"
 			carNodes = if carList[c][3].count > 0 then (for n in carList[c][3] where isValidNode n collect n) else withDescendants #(sl[1])
 			for i = 1 to 4 do wheelNodes[i] = if isValidNode sl[i + 1] then sl[i + 1] else undefined
 			bottomNode = if isValidNode sl[6] then sl[6] else undefined
-			if bottomNode == undefined and carNodes.count > 0 do undo "Create BOTTOM" on (bottomNode = makeBottom carNodes)
+			if bottomNode == undefined and carNodes.count > 0 do undo "Create BOTTOM" on (bottomNode = makeBottom carNodes wheels:wheelNodes)
 			sl[6] = bottomNode
 			pathShape = if isValidNode sl[7] then sl[7] else undefined
 			-- Add selection as a car never looked for CAR SURFACE, so those cars were built with no ground and
@@ -3436,7 +3476,7 @@ ca.metre = units.decodeValue "1m"
 		fn rebuildRig root path grounds newBottom:undefined newMode:undefined = (
 			local ca, saved, keep, cars, oldPath, bottom, wheels, mode, fwdIndex, usePivot, useLayer, newRoot, newCa, c, v
 			local edits = #(undefined, undefined, undefined, undefined), bottomLocal, loc, sc, k, cams = #(), col, mid
-			global MaxCarRig_grids, MaxCarRig_splines5
+			global MaxCarRig_grids, MaxCarRig_grids2, MaxCarRig_rayMemo, MaxCarRig_splines5
 			-- Another car is never ground (rigs from before 0.26 could have one, and it made Max loop).
 			grounds = for g in grounds where not inRig g collect g
 			cars = for n in nodesFrom (rawProp root "MaxCarRig_inCars") where isValidNode n collect n
@@ -3497,6 +3537,8 @@ ca.metre = units.decodeValue "1m"
 						bottom.transform = if newBottom != undefined then bottomLocal * cars[1].transform else bottomLocal * (startFrame bottom fwdIndex)
 						-- Fresh spline and ground lookups.
 						MaxCarRig_grids = undefined
+						MaxCarRig_grids2 = undefined
+						MaxCarRig_rayMemo = undefined
 						MaxCarRig_splines5 = undefined
 						tyreEdits = edits
 						newRoot = buildRig cars path grounds bottom fwdIndex mode spRay.value wheels usePivot spAhead.value spSteer.value spBank.value
@@ -4072,7 +4114,7 @@ ca.metre = units.decodeValue "1m"
 		-- (sunk below or floating above). Returns the worst gap.
 		fn checkRig root samples = (
 			local mode, cars, wheels, grounds, body = undefined, t0, ms, tol, big, worst = 0.0, worstAt = "", tested = 0, sunk = 0, floats = 0
-			local tyre, mn, mx, gz, gap, bmin, bmax, under = 0, wheelSet = #(), msg
+			local tyre, mn, mx, gz, gap, bmin, bmax, under = 0, wheelSet = #(), msg, bot, lowT
 			mode = getUserProp root "MaxCarRig_inMode"
 			cars = rigNodes root "MaxCarRig_inCars"
 			wheels = rigNodes root "MaxCarRig_inWheels"
@@ -4110,6 +4152,16 @@ ca.metre = units.decodeValue "1m"
 				)
 			)
 			msg = rigInfo root + " | " + (ms as integer) as string + " ms per frame to evaluate"
+			-- BOTTOM should sit at the bottom of the tyres; above it, every tyre sinks by the difference.
+			bot = rigNodes root "MaxCarRig_inBottom"
+			if bot.count > 0 and wheels.count > 0 do (
+				lowT = 1e30
+				for cw in wheels do (
+					mn = at time samples[1] (MaxCarRig_UI.tyreOf cw).min
+					lowT = amin lowT mn.z
+				)
+				msg += " | BOTTOM is " + units.formatValue ((at time samples[1] bot[1].pos.z) - lowT) + " above the lowest tyre"
+			)
 			tRes "INFO" ("Rig " + root.name) msg
 			if mode == 1 or grounds.count == 0 then tRes "WARN" ("Ground contact " + root.name) "no ground on this rig, so the car rides on the spline (Simple mode or empty ground list)"
 			else if wheels.count < 4 then tRes "INFO" ("Ground contact " + root.name) "no wheels stored on this rig, tyres not checked"
