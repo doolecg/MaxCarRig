@@ -1760,6 +1760,18 @@ ca.metre = units.decodeValue "1m"
 			spinner spMatte "Matte ID (Object ID)" type:#integer range:[0, 999, 0] fieldwidth:40 offset:[0,7] enabled:false \
 				tooltip:"The selected car's Object ID (G-Buffer). 0 = none. MultiMatte render elements are updated to match."
 		)
+		-- Paths: pick one spline or several, then put the cars on them. One path: every car drives it. Several: the
+		-- cars are shuffled and dealt out in turn, so each path gets a random, even share.
+		group "Paths"
+		(
+			button btnPaths "Use selected splines" width:158 height:26 across:3 \
+				tooltip:"Select one or more splines in the viewport, then press this."
+			button btnSpread "Put cars on paths" width:158 height:26 \
+				tooltip:"One path: every car drives it. Several: cars are spread over them at random, evenly."
+			checkbox cbSpreadBuilt "Built rigs too" offset:[8,5] \
+				tooltip:"Also moves cars that are already rigged to their new path (each rig is rebuilt, settings and keys kept)."
+			label lblPaths "No paths picked." align:#left width:488
+		)
 		group "Mode"
 		(
 			radiobuttons rbMode labels:#("Simple (spline only)", "Body (BOTTOM)", "Per wheel (4 wheels)") columns:3 align:#left default:2
@@ -2555,7 +2567,7 @@ ca.metre = units.decodeValue "1m"
 		-- BOTTOM, spline); status "" until built or failed; parts = the car's objects when it was added from a
 		-- selection (else the body and everything inside it); colour = the car's swatch and rig colour; matte ID =
 		-- its Object ID (0 none); rig = its rig root once built (or found in the scene), else undefined.
-		local carList = #(), dragTag = undefined, builtNow = #(), swatches = undefined
+		local carList = #(), dragTag = undefined, builtNow = #(), swatches = undefined, pathList = #()
 		-- Car colours, far apart and readable on a dark viewport. After these, hues are spread round the wheel.
 		local carPalette = #((color 255 91 35), (color 60 170 255), (color 120 220 60), (color 255 215 40), \
 			(color 230 70 200), (color 40 220 200), (color 255 130 130), (color 160 120 255), \
@@ -2784,16 +2796,39 @@ ca.metre = units.decodeValue "1m"
 			if isValidNode carList[c][6] do setUserProp carList[c][6] "MaxCarRig_matteID" id
 		)
 		-- Set up MultiMatte: allInOne gives every car firstID; otherwise car 1 gets firstID, car 2 the next, and so on.
-		fn setupMatte allInOne firstID = (
-			local r
+		-- Set up MultiMatte. mode 1: every car gets firstID. 2: car 1 gets firstID, car 2 the next, and so on.
+		-- 3: each car gets a random ID from firstID to lastID, all different while the range has enough IDs.
+		fn setupMatte mode firstID lastID = (
+			local r, ids, pool, k, how, rnd = #()
+			if lastID < firstID do (k = firstID; firstID = lastID; lastID = k)
 			if carList.count == 0 then messageBox "No cars in the list. Press Auto detect cars, or open a scene with rigs." title:"Car Rig"
 			else (
-				undo "Set car matte IDs" on (for c = 1 to carList.count do setMatteID c (if allInOne then firstID else firstID + c - 1))
+				ids = case mode of (
+					1: for c = 1 to carList.count collect firstID
+					2: for c = 1 to carList.count collect firstID + c - 1
+					default: (
+						pool = #()
+						for c = 1 to carList.count do (
+							if pool.count == 0 do pool = for i = firstID to lastID collect i
+							k = random 1 pool.count
+							append rnd pool[k]
+							deleteItem pool k
+						)
+						rnd
+					)
+				)
+				undo "Set car matte IDs" on (for c = 1 to carList.count do setMatteID c ids[c])
 				r = try (makeMattes()) catch ("Could not make the MultiMatte elements: " + getCurrentException())
 				fillTree()
 				showCarProps()
-				messageBox ((if allInOne then ("Every car has ID " + firstID as string + ".") \
-					else ("Cars have IDs " + firstID as string + " to " + (firstID + carList.count - 1) as string + ", in list order.")) + "\n\n" + \
+				how = case mode of (
+					1: "Every car has ID " + firstID as string + "."
+					2: "Cars have IDs " + firstID as string + " to " + (firstID + carList.count - 1) as string + ", in list order."
+					default: "Cars have random IDs from " + firstID as string + " to " + lastID as string + \
+						(if lastID - firstID + 1 < carList.count then " (more cars than IDs, so some share)." else ", each different.")
+				)
+				logLine ("Matte IDs: " + how)
+				messageBox (how + "\n\n" + \
 					(if isKindOf r String then r else (r as string + " MultiMatte element(s) added (three IDs each: red, green, blue).")) + \
 					"\n\nChange one car's ID: select it in the Cars list and set Matte ID.") title:"Car Rig"
 			)
@@ -3227,6 +3262,65 @@ ca.metre = units.decodeValue "1m"
 			)
 			MaxCarRig_jobTimer.Start()
 		)
+		-- Paths: the splines picked with Use selected splines.
+		fn showPaths = (
+			pathList = for p in pathList where isValidNode p collect p
+			lblPaths.text = case pathList.count of (
+				0: "No paths picked."
+				1: "Path: " + pathList[1].name
+				default: pathList.count as string + " paths: " + listText (for p in pathList collect p.name)
+			)
+		)
+		-- Puts the cars on the paths: shuffled, then dealt out one path at a time, so each path gets an even share.
+		-- Cars not built get the path in their Spline part; with Built rigs too, rigged cars are rebuilt on theirs.
+		fn spreadCars withBuilt = (
+			local todo, k, t, sp, c, cur, moved = 0, rebuilt = 0, tally
+			showPaths()
+			if pathList.count == 0 then messageBox "Select one or more splines in the viewport and press Use selected splines first." title:"Car Rig"
+			else (
+				todo = for i = 1 to carList.count where isValidNode carList[i][1][1] and (if isValidNode carList[i][6] then withBuilt else not isBuilt i) collect i
+				for i = todo.count to 2 by -1 do (
+					k = random 1 i
+					t = todo[i]
+					todo[i] = todo[k]
+					todo[k] = t
+				)
+				tally = for p in pathList collect 0
+				for i = 1 to todo.count do (
+					c = todo[i]
+					k = (mod (i - 1) pathList.count) as integer + 1
+					sp = pathList[k]
+					tally[k] += 1
+					if isValidNode carList[c][6] then (
+						cur = (nodesFrom (rawProp carList[c][6] "MaxCarRig_inPath"))[1]
+						if cur != sp do (
+							logLine ("Paths: rebuild " + carList[c][6].name + " on " + sp.name)
+							doChange carList[c][6] #path sp
+							rebuilt += 1
+						)
+					) else (
+						carList[c][1][7] = sp
+						logLine ("Paths: car " + c as string + " on " + sp.name)
+					)
+					moved += 1
+				)
+				syncScene()
+				messageBox (if todo.count == 0 then "No cars to place. Built cars are only moved with Built rigs too ticked." \
+					else (moved as string + " car(s) placed" + (if rebuilt > 0 then (", " + rebuilt as string + " rig(s) rebuilt") else "") + ":\n" + \
+						listText (for k = 1 to pathList.count collect (pathList[k].name + " " + tally[k] as string)))) title:"Car Rig"
+			)
+		)
+		on btnPaths pressed do (
+			local picked = for o in selection where shapeFilt o and not inRig o and getUserProp o "MaxCarRig" != true collect o
+			if picked.count == 0 then messageBox "Select one or more splines in the viewport first (not a rig rectangle)." title:"Car Rig"
+			else (
+				pathList = picked
+				showPaths()
+				logLine ("Paths: " + names pathList)
+			)
+		)
+		on btnSpread pressed do spreadCars cbSpreadBuilt.checked
+
 		-- Rigs built before 0.26 could use another rigged car as ground, which loops ("Call stack overflow" from
 		-- every Script Controller). Runs when the tool opens: such rigs are rebuilt (as Refresh does, settings and
 		-- keys kept) without that ground and with the 0.26 scripts.
@@ -3333,14 +3427,16 @@ ca.metre = units.decodeValue "1m"
 	(
 		group "MultiMatte for the cars in the list (V-Ray)"
 		(
-			radiobuttons rbMatte labels:#("One ID for all cars", "One ID per car") columns:2 align:#left across:2 offset:[0,4]
-			spinner spMatteFirst "First ID" type:#integer range:[1, 999, 1] fieldwidth:40 offset:[0,4]
+			radiobuttons rbMatte labels:#("One ID for all cars", "One ID per car", "Random IDs") columns:3 align:#left offset:[0,4]
+			spinner spMatteFirst "First ID" type:#integer range:[1, 999, 1] fieldwidth:40 across:2 align:#left offset:[0,4]
+			spinner spMatteLast "Last ID (random)" type:#integer range:[1, 999, 10] fieldwidth:40 align:#left offset:[0,4] enabled:false
 			button btnMatte "Set up MultiMatte" width:488 height:30 offset:[0,4] \
 				tooltip:"Gives the cars Object IDs and adds MultiMatte render elements (CarRig_MultiMatte_..., three IDs each). Run again to start over."
 			label lblMatte1 "Change one car's ID afterwards: select it in the Cars list and set Matte ID." align:#left offset:[0,4]
 			label lblMatte2 "Cars sharing an ID share a mask. Other render elements are left alone." align:#left
 		)
-		on btnMatte pressed do MaxCarRig_UI.setupMatte (rbMatte.state == 1) spMatteFirst.value
+		on rbMatte changed st do spMatteLast.enabled = (st == 3)
+		on btnMatte pressed do MaxCarRig_UI.setupMatte rbMatte.state spMatteFirst.value spMatteLast.value
 	)
 
 	rollout MaxCarRig_Bake "Bake" width:540

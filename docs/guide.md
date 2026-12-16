@@ -74,6 +74,7 @@ A short version of this guide in a pop-up.
 - Set BOTTOM for selected car: select the car in the list, then pick the helper that marks where the car meets the ground. Make BOTTOM now puts one at the car's lowest point and selects it, so you can move it before building. A BOTTOM can't be part of the car or belong to another rig.
 - Colours: every car gets its own colour, shown as a square before its name. Its rig (rectangle, BOTTOM, aim, wheel helpers, tyre outlines, camera mounts) is drawn in that colour, so you can tell the rigs apart in the viewport. Select a car and use Rig colour to change it.
 - Matte ID: the selected car's Object ID, for render masks (see MultiMatte below). 0 means none.
+- Paths: select one or more splines in the viewport and press Use selected splines. Put cars on paths then gives every car in the list a path: with one path they all drive it; with several, the cars are shuffled and dealt out in turn, so each path gets a random, even share. Cars already rigged only move when Built rigs too is ticked (each is rebuilt on its new path, settings and keys kept).
 - Rigs already in the scene are listed when the tool opens and when you open another scene, with their colour, ID and parts, so a scene you come back to shows what is what. Rigs built before 0.27 get a colour the first time they are listed.
 
 ### Mode
@@ -120,6 +121,7 @@ For V-Ray. Works on every car in the Cars list.
 
 - One ID for all cars: every car gets First ID, so one mask covers all of them.
 - One ID per car: car 1 gets First ID, car 2 the next, and so on, in list order.
+- Random IDs: each car gets a random ID from First ID to Last ID, all different while the range has enough IDs.
 - Set up MultiMatte: sets each car's Object ID on all its render objects and adds MultiMatte render elements named `CarRig_MultiMatte_...`, three IDs to each (red, green, blue). Press it again to start over; other render elements are left alone.
 - To change one car afterwards, select it in the Cars list and set Matte ID. Cars sharing an ID share a mask. The MultiMatte elements update to match.
 - Not on V-Ray? The IDs are still set on the cars, so your renderer's own Object ID mask can use them.
