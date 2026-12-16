@@ -39,6 +39,13 @@ SHORT_UNITS = {"millimeters": "mm", "centimeters": "cm", "meters": "m", "kilomet
 SLOT_LABELS = ["Body", "FL", "FR", "RL", "RR", "BOTTOM", "Path"]
 SLOT_MIME = "application/x-v1carrig-slot"
 DOCK_NAME = "V1CarRigDock"
+SCALES = (80, 90, 100, 110, 125)
+SCALE = 1.0
+
+
+def px(n):
+    """A size in pixels at the panel's scale (About > Size)."""
+    return max(1, int(round(n * SCALE)))
 
 
 def icon_pixmap(kind, colour=TEXT, size=36):
@@ -108,65 +115,65 @@ def write_style_images():
 def style_sheet():
     img = write_style_images()
     return f"""
-QWidget#v1root, QWidget#v1scroll {{ background: {BG}; color: {TEXT}; font-family: "Segoe UI"; font-size: 13px; }}
-QWidget#v1root QWidget {{ color: {TEXT}; font-family: "Segoe UI"; font-size: 13px; }}
+QWidget#v1root, QWidget#v1scroll {{ background: {BG}; color: {TEXT}; font-family: "Segoe UI"; font-size: {px(12)}px; }}
+QWidget#v1root QWidget {{ color: {TEXT}; font-family: "Segoe UI"; font-size: {px(12)}px; }}
 QFrame#section {{ background: {PANEL}; border-radius: 0px; }}
 QLabel#muted {{ color: {MUTED}; }}
-QLabel#small {{ color: {MUTED}; font-size: 12px; }}
-QLabel#sectionTitle {{ font-size: 14px; font-weight: 600; }}
-QLabel#brand {{ font-family: Georgia; font-size: 18px; }}
+QLabel#small {{ color: {MUTED}; font-size: {px(11)}px; }}
+QLabel#sectionTitle {{ font-size: {px(13)}px; font-weight: 600; }}
+QLabel#brand {{ font-family: Georgia; font-size: {px(16)}px; }}
 QLabel#warn {{ color: {WARN}; }}
-QPushButton {{ background: {BUTTON}; border: 1px solid transparent; border-radius: 4px; padding: 6px 14px; min-height: 22px; }}
+QPushButton {{ background: {BUTTON}; border: {px(1)}px solid transparent; border-radius: {px(4)}px; padding: {px(4)}px {px(10)}px; min-height: {px(18)}px; }}
 QPushButton:hover {{ background: {BUTTON_HOVER}; }}
 QPushButton:pressed {{ background: #34373d; }}
 QPushButton:focus {{ border-color: {ACCENT}; }}
 QPushButton:disabled {{ color: {FAINT}; background: #35383e; }}
-QPushButton#primary {{ background: {ACCENT}; color: {ON_ACCENT}; font-weight: 600; min-height: 30px; }}
+QPushButton#primary {{ background: {ACCENT}; color: {ON_ACCENT}; font-weight: 600; min-height: {px(24)}px; }}
 QPushButton#primary:hover {{ background: {ACCENT_HOVER}; }}
 QPushButton#primary:focus {{ border-color: {TEXT}; }}
-QPushButton#slot {{ background: transparent; text-align: left; padding: 3px 6px; min-height: 18px; }}
+QPushButton#slot {{ background: transparent; text-align: left; padding: {px(2)}px {px(5)}px; min-height: {px(16)}px; }}
 QPushButton#slot:hover {{ background: {BUTTON}; }}
 QPushButton#slot:checked {{ background: {PICKED}; }}
-QPushButton#swatch {{ border-radius: 4px; min-height: 26px; }}
-QToolButton#iconbtn {{ background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 3px; }}
+QPushButton#swatch {{ border-radius: {px(4)}px; min-height: {px(20)}px; }}
+QToolButton#iconbtn {{ background: transparent; border: {px(1)}px solid transparent; border-radius: {px(4)}px; padding: {px(3)}px; }}
 QToolButton#iconbtn:hover {{ background: {BUTTON}; }}
 QToolButton#iconbtn:focus {{ border-color: {ACCENT}; }}
 QToolButton#chevron {{ background: transparent; border: none; padding: 0px; }}
-QToolButton#titlebtn {{ background: transparent; border: none; font-size: 14px; font-weight: 600; padding: 2px 0px; }}
+QToolButton#titlebtn {{ background: transparent; border: none; font-size: {px(13)}px; font-weight: 600; padding: {px(2)}px 0px; }}
 QToolButton#titlebtn:focus {{ color: {ACCENT}; }}
-QFrame#seg {{ background: {FIELD}; border-radius: 5px; }}
-QToolButton#segbtn {{ background: transparent; color: {MUTED}; border: 1px solid transparent; border-radius: 4px; padding: 5px 12px; }}
+QFrame#seg {{ background: {FIELD}; border-radius: {px(5)}px; }}
+QToolButton#segbtn {{ background: transparent; color: {MUTED}; border: {px(1)}px solid transparent; border-radius: {px(4)}px; padding: {px(3)}px {px(10)}px; }}
 QToolButton#segbtn:hover {{ color: {TEXT}; }}
 QToolButton#segbtn:checked {{ background: {BUTTON_HOVER}; color: {TEXT}; }}
 QToolButton#segbtn:focus {{ border-color: {ACCENT}; }}
 QToolButton#segbtn:disabled {{ color: {FAINT}; }}
-QToolButton#chip {{ background: {FIELD}; border: 1px solid transparent; border-radius: 4px; padding: 5px 10px; }}
+QToolButton#chip {{ background: {FIELD}; border: {px(1)}px solid transparent; border-radius: {px(4)}px; padding: {px(3)}px {px(8)}px; }}
 QToolButton#chip:hover {{ background: {BUTTON}; }}
 QToolButton#chip:checked {{ background: {PICKED}; }}
 QToolButton#chip:focus {{ border-color: {ACCENT}; }}
-QSpinBox, QDoubleSpinBox, QComboBox, QLineEdit {{ background: {FIELD}; border: 1px solid transparent; border-radius: 4px; padding: 5px 8px; min-height: 20px; }}
+QSpinBox, QDoubleSpinBox, QComboBox, QLineEdit {{ background: {FIELD}; border: {px(1)}px solid transparent; border-radius: {px(4)}px; padding: {px(3)}px {px(6)}px; min-height: {px(16)}px; }}
 QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus, QLineEdit:focus {{ border-color: {ACCENT}; }}
 QSpinBox:disabled, QDoubleSpinBox:disabled, QComboBox:disabled {{ color: {FAINT}; }}
-QComboBox::drop-down {{ border: none; width: 22px; }}
-QComboBox::down-arrow {{ image: url("{img['arrow']}"); width: 12px; height: 12px; }}
-QComboBox QAbstractItemView {{ background: {FIELD}; color: {TEXT}; selection-background-color: {PICKED}; border: 1px solid {BUTTON}; }}
-QCheckBox {{ spacing: 7px; }}
-QCheckBox::indicator {{ width: 15px; height: 15px; border-radius: 3px; background: {FIELD}; border: 1px solid #60646c; }}
+QComboBox::drop-down {{ border: none; width: {px(22)}px; }}
+QComboBox::down-arrow {{ image: url("{img['arrow']}"); width: {px(12)}px; height: {px(12)}px; }}
+QComboBox QAbstractItemView {{ background: {FIELD}; color: {TEXT}; selection-background-color: {PICKED}; border: {px(1)}px solid {BUTTON}; }}
+QCheckBox {{ spacing: {px(7)}px; }}
+QCheckBox::indicator {{ width: {px(15)}px; height: {px(15)}px; border-radius: {px(3)}px; background: {FIELD}; border: {px(1)}px solid #60646c; }}
 QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; image: url("{img['tick']}"); }}
 QCheckBox:focus {{ color: {ACCENT}; }}
 QCheckBox:disabled {{ color: {FAINT}; }}
-QTreeWidget {{ background: {WELL}; border: none; border-radius: 4px; outline: 0; }}
-QTreeWidget::item {{ padding: 6px 4px; border: none; }}
+QTreeWidget {{ background: {WELL}; border: none; border-radius: {px(4)}px; outline: 0; }}
+QTreeWidget::item {{ padding: {px(3)}px {px(4)}px; border: none; }}
 QTreeWidget::item:selected {{ background: {PICKED}; color: {TEXT}; }}
 QTreeWidget::item:hover {{ background: #33363c; }}
-QHeaderView::section {{ background: {WELL}; color: {MUTED}; border: none; padding: 7px 4px; font-size: 12px; }}
+QHeaderView::section {{ background: {WELL}; color: {MUTED}; border: none; padding: {px(4)}px {px(4)}px; font-size: {px(11)}px; }}
 QScrollArea {{ border: none; background: {BG}; }}
-QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
-QScrollBar::handle:vertical {{ background: #4a4d55; border-radius: 3px; min-height: 30px; }}
+QScrollBar:vertical {{ background: transparent; width: {px(10)}px; margin: {px(2)}px; }}
+QScrollBar::handle:vertical {{ background: #4a4d55; border-radius: {px(3)}px; min-height: {px(24)}px; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0px; width: 0px; }}
-QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 2px; }}
-QScrollBar::handle:horizontal {{ background: #4a4d55; border-radius: 3px; min-width: 30px; }}
-QToolTip {{ background: #1f2124; color: {TEXT}; border: 1px solid #44474e; padding: 6px; }}
+QScrollBar:horizontal {{ background: transparent; height: {px(10)}px; margin: {px(2)}px; }}
+QScrollBar::handle:horizontal {{ background: #4a4d55; border-radius: {px(3)}px; min-width: {px(30)}px; }}
+QToolTip {{ background: #1f2124; color: {TEXT}; border: {px(1)}px solid #44474e; padding: {px(6)}px; }}
 QFrame#statusbar {{ background: {BG}; }}
 """
 
@@ -301,8 +308,8 @@ def icon_button(kind, tip, slot):
     b = QtWidgets.QToolButton()
     b.setObjectName("iconbtn")
     b.setIcon(icon(kind))
-    b.setIconSize(QtCore.QSize(18, 18))
-    b.setFixedSize(32, 32)
+    b.setIconSize(QtCore.QSize(px(15), px(15)))
+    b.setFixedSize(px(26), px(26))
     b.setToolTip(tip)
     b.setAccessibleName(tip.split(".")[0])
     b.setFocusPolicy(Qt.StrongFocus)
@@ -353,8 +360,8 @@ class Segmented(QtWidgets.QFrame):
         super().__init__()
         self.setObjectName("seg")
         lay = QtWidgets.QHBoxLayout(self)
-        lay.setContentsMargins(2, 2, 2, 2)
-        lay.setSpacing(2)
+        lay.setContentsMargins(px(2), px(2), px(2), px(2))
+        lay.setSpacing(px(2))
         self.group = QtWidgets.QButtonGroup(self)
         self.group.setExclusive(True)
         for i, text in enumerate(labels, 1):
@@ -388,13 +395,13 @@ class Section(QtWidgets.QFrame):
         self.key = key
         self.settings = settings
         outer = QtWidgets.QVBoxLayout(self)
-        outer.setContentsMargins(16, 10, 16, 14)
-        outer.setSpacing(10)
+        outer.setContentsMargins(px(12), px(6), px(12), px(10))
+        outer.setSpacing(px(6))
         head = QtWidgets.QHBoxLayout()
-        head.setSpacing(4)
+        head.setSpacing(px(4))
         self.chevron = QtWidgets.QToolButton()
         self.chevron.setObjectName("chevron")
-        self.chevron.setIconSize(QtCore.QSize(14, 14))
+        self.chevron.setIconSize(QtCore.QSize(px(14), px(14)))
         self.chevron.setFocusPolicy(Qt.NoFocus)
         self.chevron.clicked.connect(self.toggle)
         self.title = QtWidgets.QToolButton()
@@ -406,13 +413,13 @@ class Section(QtWidgets.QFrame):
         head.addWidget(self.title)
         head.addStretch(1)
         self.head_tools = QtWidgets.QHBoxLayout()
-        self.head_tools.setSpacing(4)
+        self.head_tools.setSpacing(px(4))
         head.addLayout(self.head_tools)
         outer.addLayout(head)
         self.body = QtWidgets.QWidget()
         self.lay = QtWidgets.QVBoxLayout(self.body)
         self.lay.setContentsMargins(0, 0, 0, 0)
-        self.lay.setSpacing(10)
+        self.lay.setSpacing(px(7))
         outer.addWidget(self.body)
         saved = settings.value("folded/" + key)
         self.set_folded(folded if saved is None else saved in (True, "true"))
@@ -450,7 +457,7 @@ class SlotButton(QtWidgets.QPushButton):
         self.slot = slot
         self.full = text
         self._press = None
-        self.setMinimumWidth(40)
+        self.setMinimumWidth(px(40))
         self.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Fixed)
 
     def resizeEvent(self, e):
@@ -541,12 +548,12 @@ class CarRigPanel(QtWidgets.QWidget):
         inner.setObjectName("v1scroll")
         inner.setAttribute(Qt.WA_StyledBackground, True)
         self.columns = QtWidgets.QBoxLayout(QtWidgets.QBoxLayout.LeftToRight, inner)
-        self.columns.setContentsMargins(12, 0, 12, 12)
-        self.columns.setSpacing(4)
+        self.columns.setContentsMargins(px(10), 0, px(10), px(10))
+        self.columns.setSpacing(px(4))
         self.left = QtWidgets.QVBoxLayout()
-        self.left.setSpacing(4)
+        self.left.setSpacing(px(4))
         self.right = QtWidgets.QVBoxLayout()
-        self.right.setSpacing(4)
+        self.right.setSpacing(px(4))
         self.columns.addLayout(self.left, 1)
         self.columns.addLayout(self.right, 1)
         self.scroll.setWidget(inner)
@@ -578,8 +585,8 @@ class CarRigPanel(QtWidgets.QWidget):
     def _header(self):
         w = QtWidgets.QWidget()
         lay = QtWidgets.QHBoxLayout(w)
-        lay.setContentsMargins(20, 14, 14, 14)
-        lay.setSpacing(10)
+        lay.setContentsMargins(px(16), px(8), px(10), px(8))
+        lay.setSpacing(px(8))
         lay.addWidget(label("Visualisation One", "brand"))
         lay.addWidget(label("Car Rig"))
         lay.addStretch(1)
@@ -595,7 +602,7 @@ class CarRigPanel(QtWidgets.QWidget):
         w = QtWidgets.QFrame()
         w.setObjectName("statusbar")
         lay = QtWidgets.QHBoxLayout(w)
-        lay.setContentsMargins(20, 6, 20, 8)
+        lay.setContentsMargins(px(16), px(4), px(16), px(6))
         self.lbl_status = label("Ready")
         self.lbl_scene = label("")
         lay.addWidget(self.lbl_status, 1)
@@ -616,7 +623,7 @@ class CarRigPanel(QtWidgets.QWidget):
         self.tree.setRootIsDecorated(False)
         self.tree.setIndentation(0)
         self.tree.setSelectionMode(QtWidgets.QAbstractItemView.ExtendedSelection)
-        self.tree.setIconSize(QtCore.QSize(12, 12))
+        self.tree.setIconSize(QtCore.QSize(px(12), px(12)))
         self.tree.setToolTip("Ctrl+click or Shift+click picks several cars. Drag a part onto another part, or onto "
                              "another car, to swap them.")
         hdr = self.tree.header()
@@ -630,7 +637,7 @@ class CarRigPanel(QtWidgets.QWidget):
         sec.lay.addWidget(self.tree)
 
         row = QtWidgets.QHBoxLayout()
-        row.setSpacing(4)
+        row.setSpacing(px(4))
         row.addWidget(icon_button("target", "Pick part: select a part of the car above, then pick its object in a "
                                   "viewport.", self.pick_part))
         row.addWidget(icon_button("close", "Clear part: empties the selected part of the car.",
@@ -650,8 +657,8 @@ class CarRigPanel(QtWidgets.QWidget):
         sec = Section("Selected car", "selected", self.settings)
         self.sec_selected = sec
         grid = QtWidgets.QGridLayout()
-        grid.setHorizontalSpacing(8)
-        grid.setVerticalSpacing(4)
+        grid.setHorizontalSpacing(px(8))
+        grid.setVerticalSpacing(px(4))
         self.btn_colour = QtWidgets.QPushButton()
         self.btn_colour.setObjectName("swatch")
         self.btn_colour.setToolTip("The car's colour. Its rig (rectangle, BOTTOM, helpers, tyre outlines, proxy) is "
@@ -701,7 +708,7 @@ class CarRigPanel(QtWidgets.QWidget):
         self.paths.setColumnWidth(2, 150)
         sec.lay.addWidget(self.paths)
         row = QtWidgets.QHBoxLayout()
-        row.setSpacing(6)
+        row.setSpacing(px(6))
         row.addWidget(button("Place cars", "Puts the cars on the listed paths. One path: every car drives it. Several: "
                              "cars are spread over them at random, evenly.", lambda: self.act("MaxCarRig_UI.doPlace()")))
         row.addWidget(button("Random starts", "Gives the picked cars (or all cars) a random start point along the path "
@@ -740,7 +747,7 @@ class CarRigPanel(QtWidgets.QWidget):
         row.addWidget(label("Ray start"))
         self.sp_ray = spin(0, 1e6, 1, tip="How far above the spline the ground rays start. Raise it if the road sits "
                                           "above the spline.")
-        self.sp_ray.setMinimumWidth(110)
+        self.sp_ray.setMinimumWidth(px(110))
         self.sp_ray.editingFinished.connect(lambda: self.set_value("spRay", self.sp_ray.value(), "ray"))
         row.addWidget(self.sp_ray)
         sec.lay.addLayout(row)
@@ -755,8 +762,8 @@ class CarRigPanel(QtWidgets.QWidget):
         sec = Section("Options", "options", self.settings, folded=True)
         self.sec_options = sec
         grid = QtWidgets.QGridLayout()
-        grid.setHorizontalSpacing(8)
-        grid.setVerticalSpacing(4)
+        grid.setHorizontalSpacing(px(8))
+        grid.setVerticalSpacing(px(4))
         self.dd_centre = QtWidgets.QComboBox()
         self.dd_centre.addItems(["Pivot point", "Tyre centre"])
         self.dd_centre.setToolTip("Where each wheel turns: its pivot, or the middle of the tyre.")
@@ -785,8 +792,8 @@ class CarRigPanel(QtWidgets.QWidget):
         w = QtWidgets.QFrame()
         w.setObjectName("section")
         lay = QtWidgets.QVBoxLayout(w)
-        lay.setContentsMargins(16, 14, 16, 14)
-        lay.setSpacing(10)
+        lay.setContentsMargins(px(12), px(10), px(12), px(10))
+        lay.setSpacing(px(7))
         row = QtWidgets.QHBoxLayout()
         row.addWidget(label("Mode"))
         self.seg_mode = Segmented(["Simple", "Body", "Per wheel"],
@@ -803,7 +810,7 @@ class CarRigPanel(QtWidgets.QWidget):
         row.addWidget(self.cb_all)
         lay.addLayout(row)
         row = QtWidgets.QHBoxLayout()
-        row.setSpacing(6)
+        row.setSpacing(px(6))
         self.btn_build = button("Build", "Builds the selected cars (Simple: rides the spline; Body: one BOTTOM on the "
                                 "ground; Per wheel: each wheel on the ground).",
                                 lambda: self.act("MaxCarRig_UI.doBuild()"), primary=True)
@@ -843,9 +850,9 @@ class CarRigPanel(QtWidgets.QWidget):
         self.edit_body = QtWidgets.QWidget()
         lay = QtWidgets.QVBoxLayout(self.edit_body)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(10)
+        lay.setSpacing(px(7))
         row = QtWidgets.QHBoxLayout()
-        row.setSpacing(8)
+        row.setSpacing(px(8))
         row.addWidget(label("Ground"), 0, Qt.AlignTop)
         self.edit_chips = ChipList("Click to highlight, then press - to take it off this rig's ground.")
         row.addWidget(self.edit_chips, 1)
@@ -857,7 +864,7 @@ class CarRigPanel(QtWidgets.QWidget):
                       0, Qt.AlignTop)
         lay.addLayout(row)
         row = QtWidgets.QHBoxLayout()
-        row.setSpacing(6)
+        row.setSpacing(px(6))
         row.addWidget(button("New spline", "Pick a new spline for the selected rigs (or the rig shown here).",
                              self.pick_edit_path))
         row.addWidget(button("New BOTTOM", "Place a helper where the car should meet the ground (at the current "
@@ -876,8 +883,8 @@ class CarRigPanel(QtWidgets.QWidget):
                              lambda: self.act("MaxCarRig_Change.doEditMode()")))
         lay.addLayout(row)
         grid = QtWidgets.QGridLayout()
-        grid.setHorizontalSpacing(8)
-        grid.setVerticalSpacing(4)
+        grid.setHorizontalSpacing(px(8))
+        grid.setVerticalSpacing(px(4))
         self.sp_off = {}
         tips = {"offSide": "Moves the car sideways off the spline (left is plus).",
                 "offFwd": "Moves the car along the spline.",
@@ -906,14 +913,14 @@ class CarRigPanel(QtWidgets.QWidget):
         row.addStretch(1)
         row.addWidget(label("From"))
         self.sp_matte_first = spin(1, 999, tip="First Object ID.")
-        self.sp_matte_first.setFixedWidth(70)
+        self.sp_matte_first.setFixedWidth(px(70))
         self.sp_matte_first.editingFinished.connect(
             lambda: self.set_value("MaxCarRig_Matte.spMatteFirst", self.sp_matte_first.value(), ("matte", "first")))
         row.addWidget(self.sp_matte_first)
         self.lbl_matte_to = label("to")
         row.addWidget(self.lbl_matte_to)
         self.sp_matte_last = spin(1, 999, tip="Last Object ID for random IDs.")
-        self.sp_matte_last.setFixedWidth(70)
+        self.sp_matte_last.setFixedWidth(px(70))
         self.sp_matte_last.editingFinished.connect(
             lambda: self.set_value("MaxCarRig_Matte.spMatteLast", self.sp_matte_last.value(), ("matte", "last")))
         row.addWidget(self.sp_matte_last)
@@ -936,7 +943,7 @@ class CarRigPanel(QtWidgets.QWidget):
         self.sp_bake_from = spin(-100000, 100000, tip="First frame to bake.")
         self.sp_bake_to = spin(-100000, 100000, tip="Last frame to bake.")
         for w in (self.sp_bake_from, self.sp_bake_to):
-            w.setFixedWidth(80)
+            w.setFixedWidth(px(80))
         self.sp_bake_from.editingFinished.connect(
             lambda: self.set_value("MaxCarRig_Bake.spBakeFrom", self.sp_bake_from.value(), ("bake", "from")))
         self.sp_bake_to.editingFinished.connect(
@@ -946,7 +953,7 @@ class CarRigPanel(QtWidgets.QWidget):
         row.addWidget(self.sp_bake_to)
         sec.lay.addLayout(row)
         row = QtWidgets.QHBoxLayout()
-        row.setSpacing(6)
+        row.setSpacing(px(6))
         self.btn_bake = button("Bake copy", "A keyed copy of the car on its own layer; the live rig is hidden. Unhide "
                                "the rig to change it and bake again.", lambda: self.act("MaxCarRig_Bake.doBake()"))
         self.btn_bake_all = button("Bake for Vantage", "Keys every car part (and rig cameras) on every frame, so V-Ray "
@@ -973,7 +980,7 @@ class CarRigPanel(QtWidgets.QWidget):
         self.lbl_test = label("")
         sec.add_tool(self.lbl_test)
         row = QtWidgets.QHBoxLayout()
-        row.setSpacing(6)
+        row.setSpacing(px(6))
         row.addWidget(button("Steering", "Checks the selected rig's steering and writes it to the log.",
                              lambda: self.act("MaxCarRig_UI.checkSteering()")), 1)
         row.addWidget(button("Speed", "Times each part of the rigs over a few frames, then the viewport redraw. Esc "
@@ -1002,7 +1009,21 @@ class CarRigPanel(QtWidgets.QWidget):
                       "Back up your work.", "small")
         legal.setWordWrap(True)
         sec.lay.addWidget(legal)
+        row = QtWidgets.QHBoxLayout()
+        row.addWidget(label("Size"))
+        self.dd_scale = QtWidgets.QComboBox()
+        self.dd_scale.addItems(["%d%%" % v for v in SCALES])
+        self.dd_scale.setCurrentIndex(SCALES.index(int(round(SCALE * 100))) if int(round(SCALE * 100)) in SCALES else 2)
+        self.dd_scale.setToolTip("Makes the whole panel smaller or larger. The panel reopens at the new size.")
+        self.dd_scale.activated.connect(self.set_scale)
+        row.addWidget(self.dd_scale)
+        row.addStretch(1)
+        sec.lay.addLayout(row)
         return sec
+
+    def set_scale(self, i):
+        self.settings.setValue("scale", SCALES[i])
+        QtCore.QTimer.singleShot(0, show)
 
     def resizeEvent(self, e):
         wide = e.size().width() >= 900
@@ -1221,9 +1242,9 @@ class CarRigPanel(QtWidgets.QWidget):
         w = QtWidgets.QWidget()
         w.setStyleSheet("background: transparent;")
         grid = QtWidgets.QGridLayout(w)
-        grid.setContentsMargins(26, 4, 8, 8)
-        grid.setHorizontalSpacing(6)
-        grid.setVerticalSpacing(2)
+        grid.setContentsMargins(px(22), px(2), px(6), px(6))
+        grid.setHorizontalSpacing(px(6))
+        grid.setVerticalSpacing(px(2))
         places = {1: (0, 0), 2: (0, 1), 3: (0, 2), 7: (1, 0), 4: (1, 1), 5: (1, 2), 6: (2, 0)}
         for k, (r, col) in places.items():
             name = car["slots"][k - 1]
@@ -1427,7 +1448,7 @@ class CarRigPanel(QtWidgets.QWidget):
 
 def fit_height(tree, min_rows, most):
     """Sizes a list to its rows (at least min_rows high, at most most pixels), so the panel scrolls instead."""
-    row = max(tree.sizeHintForRow(0), 30) if tree.topLevelItemCount() else 30
+    row = max(tree.sizeHintForRow(0), px(24)) if tree.topLevelItemCount() else px(24)
     h = tree.header().sizeHint().height() + 6
     rows = 0
     for i in range(tree.topLevelItemCount()):
@@ -1508,6 +1529,11 @@ class CarRigDock(QtWidgets.QDockWidget):
 
 
 def show():
+    global SCALE
+    try:
+        SCALE = int(QtCore.QSettings("Visualisation One", "V1 Simple Car Rig").value("scale", 100)) / 100.0
+    except (TypeError, ValueError):
+        SCALE = 1.0
     main = qtmax.GetQMaxMainWindow()
     for old in main.findChildren(QtWidgets.QDockWidget, DOCK_NAME):
         old.replaced = True
