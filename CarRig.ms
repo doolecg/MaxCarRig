@@ -1770,7 +1770,9 @@ ca.metre = units.decodeValue "1m"
 				tooltip:"One path: every car drives it. Several: cars are spread over them at random, evenly."
 			checkbox cbSpreadBuilt "Built rigs too" offset:[8,5] \
 				tooltip:"Also moves cars that are already rigged to their new path (each rig is rebuilt, settings and keys kept)."
-			label lblPaths "No paths picked." align:#left width:488
+			checkbox cbSpreadGap "Random start gaps" checked:true align:#left across:2 \
+				tooltip:"Cars sharing a path start one behind another with random gaps (the rig's Forward offset), not all on one spot."
+			label lblPaths "No paths picked." align:#left width:320
 		)
 		group "Mode"
 		(
@@ -2629,6 +2631,12 @@ ca.metre = units.decodeValue "1m"
 			)
 		)
 
+		-- A car's start gap along its path: the rig's Forward offset, set without a key.
+		fn setStartGap root d = (
+			local ca = rigParams root
+			if ca != undefined do with animate off (try (ca.offFwd = d) catch ())
+		)
+
 		-- The car's render objects, which get its Object ID. A built car: every mesh under its rig that is not a rig
 		-- helper. A car not built yet: its body (or the objects it was added from) and wheels, with their children.
 		fn carParts c = (
@@ -2887,6 +2895,7 @@ ca.metre = units.decodeValue "1m"
 				append builtNow r[1]
 				carList[c][6] = r[1]
 				paintRig r[1] carList[c][4]
+				if carList[c].count >= 7 and carList[c][7] != undefined do setStartGap r[1] carList[c][7]
 				if carList[c][5] > 0 do setMatteID c carList[c][5]
 			)
 			resetCar()
@@ -3273,8 +3282,10 @@ ca.metre = units.decodeValue "1m"
 		)
 		-- Puts the cars on the paths: shuffled, then dealt out one path at a time, so each path gets an even share.
 		-- Cars not built get the path in their Spline part; with Built rigs too, rigged cars are rebuilt on theirs.
-		fn spreadCars withBuilt = (
-			local todo, k, t, sp, c, cur, moved = 0, rebuilt = 0, tally
+		-- With gaps on, cars sharing a path are spaced along it: each one 8 m behind the next plus a random 0 to 6 m,
+		-- in shuffled order, squeezed to fit in the first 60% of the path on a short spline.
+		fn spreadCars withBuilt withGaps = (
+			local todo, k, t, sp, c, cur, moved = 0, rebuilt = 0, tally, gaps, d, len, spaceM = units.decodeValue "8m", jitterM = units.decodeValue "6m"
 			showPaths()
 			if pathList.count == 0 then messageBox "Select one or more splines in the viewport and press Use selected splines first." title:"Car Rig"
 			else (
@@ -3286,11 +3297,25 @@ ca.metre = units.decodeValue "1m"
 					todo[k] = t
 				)
 				tally = for p in pathList collect 0
+				gaps = for p in pathList collect #()
+				for i = 1 to todo.count do (
+					k = (mod (i - 1) pathList.count) as integer + 1
+					append gaps[k] (if gaps[k].count == 0 then 0.0 else gaps[k][gaps[k].count] + spaceM + random 0.0 jitterM)
+				)
+				for k = 1 to pathList.count where gaps[k].count > 0 do (
+					len = curveLength pathList[k] 1
+					d = gaps[k][gaps[k].count]
+					if d > len * 0.6 do gaps[k] = for g in gaps[k] collect g * len * 0.6 / d
+				)
 				for i = 1 to todo.count do (
 					c = todo[i]
 					k = (mod (i - 1) pathList.count) as integer + 1
 					sp = pathList[k]
 					tally[k] += 1
+					-- Gaps are taken in turn, so the first car dealt to a path starts at its start.
+					d = if withGaps then gaps[k][tally[k]] else undefined
+					while carList[c].count < 7 do append carList[c] undefined
+					carList[c][7] = d
 					if isValidNode carList[c][6] then (
 						cur = (nodesFrom (rawProp carList[c][6] "MaxCarRig_inPath"))[1]
 						if cur != sp do (
@@ -3298,6 +3323,9 @@ ca.metre = units.decodeValue "1m"
 							doChange carList[c][6] #path sp
 							rebuilt += 1
 						)
+						-- A rebuild makes a new rig root: the list follows it before the gap is set.
+						syncScene()
+						if d != undefined and isValidNode carList[c][6] do setStartGap carList[c][6] d
 					) else (
 						carList[c][1][7] = sp
 						logLine ("Paths: car " + c as string + " on " + sp.name)
@@ -3319,7 +3347,7 @@ ca.metre = units.decodeValue "1m"
 				logLine ("Paths: " + names pathList)
 			)
 		)
-		on btnSpread pressed do spreadCars cbSpreadBuilt.checked
+		on btnSpread pressed do spreadCars cbSpreadBuilt.checked cbSpreadGap.checked
 
 		-- Rigs built before 0.26 could use another rigged car as ground, which loops ("Call stack overflow" from
 		-- every Script Controller). Runs when the tool opens: such rigs are rebuilt (as Refresh does, settings and
