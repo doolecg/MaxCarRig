@@ -1311,6 +1311,8 @@ buttonText:"SCR"
 		-- PART 4. Small helpers used by the tool (not by the rig scripts).
 
 		local toolVersion = "0.27.0"
+		-- The test build within a version, so a log or the About panel says exactly which file is loaded.
+		local toolBuild = "fix15"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (
@@ -2199,7 +2201,7 @@ ca.metre = units.decodeValue "1m"
 			tv.Font = dotNetObject "System.Drawing.Font" "Segoe UI" 9
 			try (tv.BackColor = uiColour #window; tv.ForeColor = uiColour #windowText) catch (
 				try (tv.BackColor = uiColour #background; tv.ForeColor = uiColour #text) catch ())
-			logLine ("Opened tool v" + toolVersion + ". Max version " + ((maxVersion())[1] as string) + ", log: " + logPath)
+			logLine ("Opened tool v" + toolVersion + " (" + toolBuild + "). Max version " + ((maxVersion())[1] as string) + ", log: " + logPath)
 			refreshUI()
 		)
 		on rbMode changed s do (
@@ -4814,6 +4816,7 @@ ca.metre = units.decodeValue "1m"
 	(
 		group "About"
 		(
+			label lblVer "" align:#left width:488
 			label lblA0 "(c) 2026 Visualisation One. All rights reserved." align:#left
 			label lblA1 "Provided \"as is\", without warranty. To the extent permitted by law, the authors are" align:#left
 			label lblA2 "not liable for any loss or damage from using it. Back up your work." align:#left
@@ -4863,6 +4866,7 @@ ca.metre = units.decodeValue "1m"
 			addRollout MaxCarRig_About MaxCarRig_Floater rolledUp:true
 		)
 		MaxCarRig_Brand.lblBrand.Text = "VISUALISATION ONE   |   Simple Car Rig   v" + MaxCarRig_UI.toolVersion
+		MaxCarRig_About.lblVer.text = "VISUALISATION ONE  |  V1 Simple Car Rig v" + MaxCarRig_UI.toolVersion + " (" + MaxCarRig_UI.toolBuild + ")"
 		global MaxCarRig_changeLater
 		MaxCarRig_changeLater = MaxCarRig_UI.queueChange
 		global MaxCarRig_setProxy
