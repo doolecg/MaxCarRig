@@ -9,6 +9,7 @@
 - Pick several cars in the list (Ctrl+click, Shift+click): Remove car, Build selected car, Rig colour and Matte ID act on all of them, and their rigs are selected for Edit rig.
 - Playback speed: car-shaped viewport proxies (body and cylinder wheels, never render; the real car is hidden in viewports and shown for renders), switchable per rig on the modifier's new display panel (Proxy or Car mesh, plus Show rig helpers); Fast preview (Collision detail 4 on every rig, old value kept, also applied to rigs built while it is on).
 - Speed before rigging: set km/h or mph for the selected or picked cars; used at build (like Set run from speed), applied at once to built cars.
+- Paths list: Auto detect cars lists every spline with PATH in its name (PATH1, PATH2, CAR PATH, any case). The list shows each path's length and which cars drive it, with Add selected, Remove and Find PATH splines.
 - Run frames and frame rate: set a speed (km/h, mph or now m/s) and how many frames the run lasts, e.g. 15 m/s over 700 frames, on the rig (with a frame rate: Scene, 24, 25, 30, 50, 60) or in the Cars panel. The rig shows how far that is against the spline; short of it the car stops part way, past the end it arrives early and waits.
 - Matte ID in the Cars panel changes one car's ID afterwards; the MultiMatte elements follow.
 

@@ -1845,8 +1845,15 @@ ca.metre = units.decodeValue "1m"
 		-- cars are shuffled and dealt out in turn, so each path gets a random, even share.
 		group "Paths"
 		(
-			button btnPaths "Put cars on selected splines" width:240 height:26 across:2 \
-				tooltip:"Select one or more splines in the viewport, then press this. One path: every car drives it. Several: cars are spread over them at random, evenly."
+			listbox lbPaths height:4 width:488
+			button btnPathAdd "Add selected" width:158 height:26 across:3 \
+				tooltip:"Adds the splines selected in the viewport to the list."
+			button btnPathDel "Remove" width:158 height:26 \
+				tooltip:"Takes the highlighted path off the list (the spline stays in the scene)."
+			button btnPathFind "Find PATH splines" width:158 height:26 \
+				tooltip:"Lists every spline with PATH in its name (PATH1, PATH_2, CAR PATH...). Auto detect cars does this too."
+			button btnPaths "Put cars on listed paths" width:240 height:26 across:2 \
+				tooltip:"One path: every car drives it. Several: cars are spread over them at random, evenly. With splines selected and none listed, the selection is used."
 			button btnStarts "Random start points" width:240 height:26 \
 				tooltip:"Gives the picked cars (or all cars) a random start point along the path they have now, without changing paths. Built rigs move at once."
 			checkbox cbSpreadBuilt "Built rigs too" checked:true across:3 offset:[0,4] \
@@ -1855,7 +1862,6 @@ ca.metre = units.decodeValue "1m"
 				tooltip:"Putting cars on paths also gives each car a random start point along its path."
 			button btnSpread "Shuffle again" width:158 height:26 \
 				tooltip:"Deals the cars out over the picked paths again, in a new random order."
-			label lblPaths "No paths picked." align:#left width:488
 		)
 		group "Mode"
 		(
@@ -3007,6 +3013,25 @@ ca.metre = units.decodeValue "1m"
 			g.Dispose()
 			b
 		)
+		-- Paths list: each path with its length and the cars on it (a built car's rig spline, else its Spline part).
+		fn carsOnPath sp = (
+			local txt = "", p
+			for ci = 1 to carList.count do (
+				p = if isValidNode carList[ci][6] then (nodesFrom (rawProp carList[ci][6] "MaxCarRig_inPath"))[1] else carList[ci][1][7]
+				if p == sp do txt += (if txt == "" then "" else ", ") + ci as string
+			)
+			txt
+		)
+		fn showPaths = (
+			local items = #(), m = units.decodeValue "1m", cs
+			pathList = for pp in pathList where isValidNode pp collect pp
+			for pp in pathList do (
+				cs = carsOnPath pp
+				append items (pp.name + "   " + (formattedPrint ((curveLength pp 1) / m) format:".0f") + " m   " + (if cs == "" then "no cars" else "cars " + cs))
+			)
+			if items.count == 0 do append items "No paths. Find PATH splines, or select splines and Add selected."
+			lbPaths.items = items
+		)
 		fn fillTree = (
 			if not listOpen() do return undefined
 			local tn, sn, sl, miss, n, txt, sel = chosen()
@@ -3056,6 +3081,8 @@ ca.metre = units.decodeValue "1m"
 			tv.EndUpdate()
 			if sel != undefined and sel[1] <= carList.count do
 				tv.SelectedNode = if sel.count > 1 then tv.Nodes.Item[sel[1] - 1].Nodes.Item[sel[2] - 1] else tv.Nodes.Item[sel[1] - 1]
+			-- the Paths list shows which cars drive each path
+			showPaths()
 		)
 		-- Shows which cars are picked, without rebuilding the list.
 		fn paintPicks = (
@@ -3298,6 +3325,33 @@ ca.metre = units.decodeValue "1m"
 			resetCar()
 		)
 
+		-- Splines with PATH anywhere in the name, any case (PATH1, PATH_2, CAR PATH, Road_path), not rig parts.
+		fn findPathSplines = (
+			local res = #()
+			for o in shapes where shapeFilt o and not inRig o and getUserProp o "MaxCarRig" != true and findString (toUpper o.name) "PATH" != undefined do append res o
+			res
+		)
+		-- Adds splines to the list (no doubles) and returns how many were new.
+		fn addPaths nodes = (
+			local added = 0
+			for o in nodes where isValidNode o and findItem pathList o == 0 do (append pathList o; added += 1)
+			showPaths()
+			added
+		)
+		on btnPathFind pressed do (
+			local n = addPaths (findPathSplines())
+			logLine ("Paths found: " + n as string + " new, " + names pathList)
+			if pathList.count == 0 do say "No splines with PATH in the name." title:"Car Rig"
+		)
+		on btnPathAdd pressed do (
+			local picked = for o in selection where shapeFilt o and not inRig o and getUserProp o "MaxCarRig" != true collect o
+			if picked.count == 0 then say "Select one or more splines in the viewport first (not a rig rectangle)." title:"Car Rig"
+			else (addPaths picked; logLine ("Paths: " + names pathList))
+		)
+		on btnPathDel pressed do (
+			local i = lbPaths.selection
+			if i > 0 and i <= pathList.count do (deleteItem pathList i; showPaths())
+		)
 		on btnAuto pressed do (
 			local bodies, t0 = timeStamp()
 			logLine "Auto detect cars"
@@ -3310,6 +3364,8 @@ ca.metre = units.decodeValue "1m"
 			dedupe()
 			refreshUI()
 			syncScene()
+			addPaths (findPathSplines())
+			logLine ("Paths listed: " + names pathList)
 			logLine ("Auto detect took " + (timeStamp() - t0) as string + " ms for " + carList.count as string + " cars")
 			if bodies.count == 0 do say "No cars found. Name each car's body BODY (RED_BODY, BODY_2... for several cars), or select a car and press Add selection as a car. Cars already rigged are skipped." title:"Car Rig"
 		)
@@ -3744,18 +3800,6 @@ ca.metre = units.decodeValue "1m"
 			)
 			MaxCarRig_jobTimer.Start()
 		)
-		-- Paths: the splines picked with Use selected splines.
-		fn showPaths = (
-			local txt
-			pathList = for pp in pathList where isValidNode pp collect pp
-			txt = case pathList.count of (
-				0: "No paths picked."
-				1: "Path: " + pathList[1].name
-				default: pathList.count as string + " paths:"
-			)
-			if pathList.count > 1 do for pp in pathList do txt += " " + pp.name
-			lblPaths.text = txt
-		)
 		-- Puts the cars on the paths: shuffled, then dealt out one path at a time, so each path gets an even share.
 		-- Cars not built get the path in their Spline part; with Built rigs too, rigged cars are rebuilt on theirs.
 		-- Random start points for cars cs, on the path each one has now (a rig's spline, or a listed car's Spline
@@ -3818,7 +3862,7 @@ ca.metre = units.decodeValue "1m"
 			local todo = #(), kk, tmp, sw, sp, car, cur, moved = 0, rebuilt = 0, tally = #(), r = undefined, msg
 			showPaths()
 			if pathList.count == 0 do (
-				say "Select one or more splines in the viewport and press Put cars on selected splines first." title:"Car Rig"
+				say "No paths listed. Press Find PATH splines, or select splines and press Add selected." title:"Car Rig"
 				return undefined
 			)
 			for ci = 1 to carList.count do
@@ -3881,14 +3925,11 @@ ca.metre = units.decodeValue "1m"
 		)
 		on btnPaths pressed do (
 			local picked = for o in selection where shapeFilt o and not inRig o and getUserProp o "MaxCarRig" != true collect o
-			if picked.count == 0 then say "Select one or more splines in the viewport first (not a rig rectangle)." title:"Car Rig"
-			else (
-				pathList = picked
-				showPaths()
-				logLine ("Paths: " + names pathList)
-				-- Picking the paths also puts the cars on them: the log showed paths picked and never used.
-				spreadCars cbSpreadBuilt.checked cbSpreadGap.checked
-			)
+			pathList = for pp in pathList where isValidNode pp collect pp
+			if pathList.count == 0 do addPaths picked
+			logLine ("Paths: " + names pathList)
+			spreadCars cbSpreadBuilt.checked cbSpreadGap.checked
+			showPaths()
 		)
 		on btnSpread pressed do spreadCars cbSpreadBuilt.checked cbSpreadGap.checked
 
@@ -4628,6 +4669,8 @@ ca.metre = units.decodeValue "1m"
 
 				-- Paths and random starts (test scene: both paths; current scene: random starts only).
 				if synthetic do try (
+					found = MaxCarRig_UI.findPathSplines()
+					tCheck "Find PATH splines" (findItem found made[1] != 0 and findItem found made[2] == 0) ("found " + MaxCarRig_UI.names found + " (CAR PATH yes, Test lane 2 no)")
 					MaxCarRig_UI.pathList = #(made[1], made[2])
 					MaxCarRig_UI.spreadCars true true
 					used = #()
