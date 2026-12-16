@@ -2016,7 +2016,7 @@ ca.metre = units.decodeValue "1m"
 			) catch ()
 		)
 		fn stretchProgress ca ratio = (
-			local c, n, t0, i, k
+			local c, n, t0, k
 			c = getPropertyController ca "progress"
 			n = if c == undefined then 0 else c.keys.count
 			if n >= 2 do (
@@ -2326,7 +2326,7 @@ ca.metre = units.decodeValue "1m"
 		-- frame of the range, on their own layer. The live rig is left as it was and hidden, so its scripts cost
 		-- nothing during playback. Unhide it to change things and bake again.
 		fn bakeCopy = (
-			local root, all, parts, srcs, copies, depths, order, d, maxD, i, k, f, frames, cancelled, fromT, toT, lay, layerName, h, aimH, n
+			local root, all, parts, srcs, copies, depths, order, d, maxD, frames, cancelled, fromT, toT, lay, layerName, h, aimH, n
 			root = (for o in selection where getUserProp o "MaxCarRig" == true collect o)[1]
 			if root == undefined then messageBox "Select a rig first (the ..._CarRig rectangle)." title:"Car Rig"
 			else if queryBox "Bake a copy of this car to keys on every frame?\n\nThe copy goes on its own layer and the live rig is hidden. Unhide the rig to change it and bake again." title:"Car Rig" do (
@@ -2334,7 +2334,7 @@ ca.metre = units.decodeValue "1m"
 				h = getUserProp root "MaxCarRig_aim"
 				aimH = if h == undefined then undefined else maxOps.getNodeByHandle h
 				-- Car parts only: no rig root, rig helpers or BOTTOM marker.
-				parts = for n in all where n != root and getUserProp n "MaxCarRig_helper" != true and not matchPattern n.name pattern:"CarRig_BOTTOM*" collect n
+				parts = for x in all where x != root and getUserProp x "MaxCarRig_helper" != true and not matchPattern x.name pattern:"CarRig_BOTTOM*" collect x
 				-- Outside a custom range the copy holds its first and last baked positions.
 				fromT = if MaxCarRig_Bake.rbBakeRange.state == 2 then (amin MaxCarRig_Bake.spBakeFrom.value MaxCarRig_Bake.spBakeTo.value) as time else animationRange.start
 				toT = if MaxCarRig_Bake.rbBakeRange.state == 2 then (amax MaxCarRig_Bake.spBakeFrom.value MaxCarRig_Bake.spBakeTo.value) as time else animationRange.end
@@ -2364,16 +2364,17 @@ ca.metre = units.decodeValue "1m"
 						lay.addNode copies[i]
 					)
 					-- Key parents before children, so each child's key lands relative to an already-keyed parent.
-					depths = for c in copies collect (
+					depths = #()
+					for c in copies do (
 						d = 0
 						n = c.parent
 						while n != undefined do (d += 1; n = n.parent)
-						d
+						append depths d
 					)
 					maxD = 0
-					for d in depths do maxD = amax maxD d
+					for dv in depths do maxD = amax maxD dv
 					order = #()
-					for d = 0 to maxD do for i = 1 to copies.count where depths[i] == d do append order i
+					for lv = 0 to maxD do for i = 1 to copies.count where depths[i] == lv do append order i
 					with animate on (
 						for k = 1 to frames.count while not cancelled do (
 							for i in order do at time frames[k] copies[i].transform = (at time frames[k] srcs[i].transform)
@@ -2381,7 +2382,7 @@ ca.metre = units.decodeValue "1m"
 						)
 					)
 					if not cancelled do (
-						for n in all do n.isHidden = true
+						for x in all do x.isHidden = true
 						if isValidNode aimH do aimH.isHidden = true
 					)
 				)
@@ -2399,7 +2400,7 @@ ca.metre = units.decodeValue "1m"
 		-- parts after the rig is removed, which leaves nothing scripted in the scene.
 		fn bakeAll = (
 			local roots, replace = MaxCarRig_Bake.cbBakeReplace.checked, fromT, toT, frames = #(), cancelled = false, done = #()
-			local all, parts, tms, targets, srcs, copies, lay, depths, order, d, maxD, n, i, k, f, step = 0, steps
+			local all, parts, tms, targets, srcs, copies, lay, depths, order, d, maxD, n, step = 0, steps
 			roots = for o in selection where getUserProp o "MaxCarRig" == true collect o
 			if roots.count == 0 do roots = for o in objects where getUserProp o "MaxCarRig" == true and not o.isHidden collect o
 			fromT = if MaxCarRig_Bake.rbBakeRange.state == 2 then (amin MaxCarRig_Bake.spBakeFrom.value MaxCarRig_Bake.spBakeTo.value) as time else animationRange.start
@@ -2449,11 +2450,17 @@ ca.metre = units.decodeValue "1m"
 							)
 							for x in targets do x.transform.controller = prs()
 							-- Parents before children, so each child's key lands relative to an already-keyed parent.
-							depths = for x in targets collect (d = 0; n = x.parent; while n != undefined do (d += 1; n = n.parent); d)
+							depths = #()
+							for x in targets do (
+								d = 0
+								n = x.parent
+								while n != undefined do (d += 1; n = n.parent)
+								append depths d
+							)
 							maxD = 0
-							for d in depths do maxD = amax maxD d
+							for dv in depths do maxD = amax maxD dv
 							order = #()
-							for d = 0 to maxD do for i = 1 to targets.count where depths[i] == d do append order i
+							for lv = 0 to maxD do for i = 1 to targets.count where depths[i] == lv do append order i
 							with animate on for k = 1 to frames.count while not cancelled do (
 								for i in order do at time frames[k] targets[i].transform = tms[i][k]
 								step += 1
@@ -2521,12 +2528,12 @@ ca.metre = units.decodeValue "1m"
 		-- Quick speed test: times the rig root, the aim and one helper of each kind over 3 frames, then the
 		-- viewport redraw with the car shown and hidden. Esc or Cancel stops it; what was measured is kept.
 		fn speedTest = (
-			local root, all, carParts, wasHidden, aimH, h, t0, tNow, frames = 3, start, span, probes, kinds, hit, i, k, stopped, timeAt
+			local root, all, rigParts, wasHidden, aimH, h, t0, tNow, frames = 3, start, span, probes, kinds, hit, stopped, timeAt
 			root = (for o in selection where getUserProp o "MaxCarRig" == true collect o)[1]
 			if root == undefined then messageBox "Select a rig first (the ..._CarRig rectangle)." title:"Car Rig"
 			else (
 				all = withDescendants #(root)
-				carParts = for n in all where n != root and getUserProp n "MaxCarRig_helper" != true collect n
+				rigParts = for n in all where n != root and getUserProp n "MaxCarRig_helper" != true collect n
 				h = getUserProp root "MaxCarRig_aim"
 				aimH = if h == undefined then undefined else maxOps.getNodeByHandle h
 				start = animationRange.start
@@ -2540,7 +2547,7 @@ ca.metre = units.decodeValue "1m"
 					for n in all where hit == undefined and matchPattern n.name pattern:k[2] do hit = n
 					if hit != undefined do append probes #(k[1], hit)
 				)
-				logLine ("Speed test on " + root.name + ": " + frames as string + " frames, " + carParts.count as string + " car parts")
+				logLine ("Speed test on " + root.name + ": " + frames as string + " frames, " + rigParts.count as string + " car parts")
 				stopped = false
 				escapeEnable = false
 				progressStart "Speed test (Esc or Cancel to stop)"
@@ -2557,12 +2564,12 @@ ca.metre = units.decodeValue "1m"
 					if not (progressUpdate (100.0 * (probes.count + 1) / (probes.count + 2))) or keyboard.escPressed do stopped = true
 				)
 				if not stopped do (
-					wasHidden = for n in carParts collect n.isHidden
-					for n in carParts do n.isHidden = true
+					wasHidden = for n in rigParts collect n.isHidden
+					for n in rigParts do n.isHidden = true
 					t0 = timeStamp()
 					for i = 1 to frames do (sliderTime = start + span * i / frames; completeRedraw())
 					logLine ("  viewport redraw, car hidden: " + ((timeStamp() - t0) / frames as float) as string + " ms per frame")
-					for i = 1 to carParts.count do carParts[i].isHidden = wasHidden[i]
+					for i = 1 to rigParts.count do rigParts[i].isHidden = wasHidden[i]
 				)
 				progressEnd()
 				escapeEnable = true
@@ -2613,7 +2620,7 @@ ca.metre = units.decodeValue "1m"
 		-- Builds a rig from what the dialog holds. Returns #(rig root or undefined, error text or undefined).
 		-- batch: errors go to the log and the result instead of a message box (Build all cars reports them once).
 		fn buildCurrent batch:false = (
-			local pivotGap, fc, rc, dirv, fwdUse, tyre, madePath = false, root = undefined, failed = undefined
+			local pivotGap, fc, rc, dirv, fwdUse, tyre, madePath = false, root = undefined, failed = undefined, fwdTm
 			local mode = rbMode.state
 			carNodes = for n in carNodes where isValidNode n collect n
 			groundList = for n in groundList where isValidNode n collect n
@@ -2686,7 +2693,7 @@ ca.metre = units.decodeValue "1m"
 						-- on the spline.
 						madePath = not isValidNode pathShape
 						if madePath do (
-							local fwdTm = startFrame bottomNode fwdUse
+							fwdTm = startFrame bottomNode fwdUse
 							pathShape = SplineShape name:(uniqueName ((topLevel carNodes)[1].name + "_Path")) wirecolor:yellow
 							addNewSpline pathShape
 							addKnot pathShape 1 #corner #line fwdTm.row4
@@ -2785,8 +2792,9 @@ ca.metre = units.decodeValue "1m"
 		fn savedColour root = (
 			local t = rawProp root "MaxCarRig_colour", v
 			if t == undefined then undefined else (
-				v = for x in filterString t "c_" collect (x as integer)
-				if v.count == 3 and (for x in v where x == undefined collect x).count == 0 then color v[1] v[2] v[3] else undefined
+				v = #()
+				for x in filterString t "c_" do append v (x as integer)
+				if v.count == 3 and findItem v undefined == 0 then color v[1] v[2] v[3] else undefined
 			)
 		)
 		fn newEntry sl parts = #(sl, "", parts, freeColour(), 0, undefined)
@@ -2849,14 +2857,15 @@ ca.metre = units.decodeValue "1m"
 		-- The car's render objects, which get its Object ID. A built car: every mesh under its rig that is not a rig
 		-- helper. A car not built yet: its body (or the objects it was added from) and wheels, with their children.
 		fn carParts c = (
-			local e = carList[c], sl = carList[c][1], base
-			if isValidNode e[6] then
-				for n in withDescendants #(e[6]) where superClassOf n == GeometryClass and getUserProp n "MaxCarRig_helper" != true collect n
+			local e = carList[c], sl = carList[c][1], base = #(), found = #()
+			if isValidNode e[6] then base = #(e[6])
 			else (
-				base = if e[3].count > 0 then (for n in e[3] where isValidNode n collect n) else if isValidNode sl[1] then #(sl[1]) else #()
-				base += for k = 2 to 5 where isValidNode sl[k] collect sl[k]
-				for n in withDescendants base where superClassOf n == GeometryClass and getUserProp n "MaxCarRig_helper" != true collect n
+				if e[3].count > 0 then (for pn in e[3] where isValidNode pn do append base pn)
+				else if isValidNode sl[1] do append base sl[1]
+				for pk = 2 to 5 where isValidNode sl[pk] do append base sl[pk]
 			)
+			for pn in withDescendants base where superClassOf pn == GeometryClass and getUserProp pn "MaxCarRig_helper" != true do append found pn
+			found
 		)
 
 		-- Small colour squares for the list: image 0 is blank (parts), image c is car c's colour.
@@ -2926,16 +2935,17 @@ ca.metre = units.decodeValue "1m"
 		-- Shows which cars are picked, without rebuilding the list.
 		fn paintPicks = (
 			if not listOpen() do return undefined
-			local tn, none = (dotNetClass "System.Drawing.Color").Empty
-			for c = 1 to amin tv.Nodes.Count carList.count do (
-				tn = tv.Nodes.Item[c - 1]
-				if findItem picks c != 0 then (
+			local tn, none = (dotNetClass "System.Drawing.Color").Empty, missing
+			for pc = 1 to amin tv.Nodes.Count carList.count do (
+				tn = tv.Nodes.Item[pc - 1]
+				missing = false
+				for pk = 1 to 5 where not isValidNode carList[pc][1][pk] do missing = true
+				if findItem picks pc != 0 then (
 					tn.BackColor = dnColour 60 95 140
 					tn.ForeColor = dnColour 255 255 255
 				) else (
 					tn.BackColor = none
-					tn.ForeColor = if isBuilt c then dnColour 140 140 140 \
-						else if (for k = 1 to 5 where not isValidNode carList[c][1][k] collect k).count > 0 then dnColour 255 140 60 else none
+					tn.ForeColor = if isBuilt pc then dnColour 140 140 140 else if missing then dnColour 255 140 60 else none
 				)
 			)
 		)
@@ -2966,7 +2976,9 @@ ca.metre = units.decodeValue "1m"
 			-- Every listed rig is drawn in its car's colour again, whatever reset it.
 			for e in carList where isValidNode e[6] do paintRig e[6] e[4]
 			for e in carList where e[6] != undefined and not isValidNode e[6] do (
-				hit = if isValidNode e[1][1] then (for r in rigs where findItem (nodesFrom (rawProp r "MaxCarRig_inCars")) e[1][1] != 0 collect r)[1] else undefined
+				hit = undefined
+				if isValidNode e[1][1] do
+					for rg in rigs where hit == undefined and findItem (nodesFrom (rawProp rg "MaxCarRig_inCars")) e[1][1] != 0 do hit = rg
 				e[6] = hit
 				e[2] = if hit == undefined then "" else ("built " + hit.name)
 				if hit != undefined do paintRig hit e[4]
@@ -3022,7 +3034,7 @@ ca.metre = units.decodeValue "1m"
 			local re = maxOps.GetCurRenderElementMgr(), ids, el, n = 0, nm
 			if not isVray() then "The renderer is not V-Ray, so no MultiMatte elements were made. The IDs are set on the cars (Object ID), which other renderers' ID masks can use."
 			else (
-				for el in ourMattes() do re.RemoveRenderElement el
+				for oldEl in ourMattes() do re.RemoveRenderElement oldEl
 				ids = sort (makeUniqueArray (for e in carList where e[5] > 0 collect e[5]))
 				for i = 1 to ids.count by 3 do (
 					nm = "CarRig_MultiMatte"
@@ -3047,43 +3059,39 @@ ca.metre = units.decodeValue "1m"
 			for n in carParts c do n.gbufferChannel = id
 			if isValidNode carList[c][6] do setUserProp carList[c][6] "MaxCarRig_matteID" id
 		)
-		-- Set up MultiMatte: allInOne gives every car firstID; otherwise car 1 gets firstID, car 2 the next, and so on.
 		-- Set up MultiMatte. mode 1: every car gets firstID. 2: car 1 gets firstID, car 2 the next, and so on.
 		-- 3: each car gets a random ID from firstID to lastID, all different while the range has enough IDs.
 		fn setupMatte mode firstID lastID = (
-			local r, ids, pool, k, how, rnd = #()
-			if lastID < firstID do (k = firstID; firstID = lastID; lastID = k)
-			if carList.count == 0 then messageBox "No cars in the list. Press Auto detect cars, or open a scene with rigs." title:"Car Rig"
-			else (
-				ids = case mode of (
-					1: for c = 1 to carList.count collect firstID
-					2: for c = 1 to carList.count collect firstID + c - 1
-					default: (
-						pool = #()
-						for c = 1 to carList.count do (
-							if pool.count == 0 do pool = for i = firstID to lastID collect i
-							k = random 1 pool.count
-							append rnd pool[k]
-							deleteItem pool k
-						)
-						rnd
-					)
-				)
-				undo "Set car matte IDs" on (for c = 1 to carList.count do setMatteID c ids[c])
-				r = try (makeMattes()) catch ("Could not make the MultiMatte elements: " + getCurrentException())
-				fillTree()
-				showCarProps()
-				how = case mode of (
-					1: "Every car has ID " + firstID as string + "."
-					2: "Cars have IDs " + firstID as string + " to " + (firstID + carList.count - 1) as string + ", in list order."
-					default: "Cars have random IDs from " + firstID as string + " to " + lastID as string + \
-						(if lastID - firstID + 1 < carList.count then " (more cars than IDs, so some share)." else ", each different.")
-				)
-				logLine ("Matte IDs: " + how)
-				messageBox (how + "\n\n" + \
-					(if isKindOf r String then r else (r as string + " MultiMatte element(s) added (three IDs each: red, green, blue).")) + \
-					"\n\nChange one car's ID: select it in the Cars list and set Matte ID.") title:"Car Rig"
+			-- Flat on purpose (early return, loop variables never declared): see randomStarts.
+			local r, ids = #(), pool = #(), pick, how, lo = amin firstID lastID, hi = amax firstID lastID
+			if carList.count == 0 do (
+				messageBox "No cars in the list. Press Auto detect cars, or open a scene with rigs." title:"Car Rig"
+				return undefined
 			)
+			for ci = 1 to carList.count do (
+				if mode == 1 then append ids lo
+				else if mode == 2 then append ids (lo + ci - 1)
+				else (
+					if pool.count == 0 do for v = lo to hi do append pool v
+					pick = random 1 pool.count
+					append ids pool[pick]
+					deleteItem pool pick
+				)
+			)
+			undo "Set car matte IDs" on (for ci = 1 to carList.count do setMatteID ci ids[ci])
+			r = try (makeMattes()) catch ("Could not make the MultiMatte elements: " + getCurrentException())
+			fillTree()
+			showCarProps()
+			how = case mode of (
+				1: "Every car has ID " + lo as string + "."
+				2: "Cars have IDs " + lo as string + " to " + (lo + carList.count - 1) as string + ", in list order."
+				default: "Cars have random IDs from " + lo as string + " to " + hi as string + \
+					(if hi - lo + 1 < carList.count then " (more cars than IDs, so some share)." else ", each different.")
+			)
+			logLine ("Matte IDs: " + how)
+			if isKindOf r String then how += "\n\n" + r
+			else how += "\n\n" + r as string + " MultiMatte element(s) added (three IDs each: red, green, blue)."
+			messageBox (how + "\n\nChange one car's ID: select it in the Cars list and set Matte ID.") title:"Car Rig"
 		)
 		-- A part may sit in one slot only: a later car loses a part an earlier car already has (splines can be shared).
 		fn dedupe = (
@@ -3293,13 +3301,15 @@ ca.metre = units.decodeValue "1m"
 			) else if keyboard.shiftPressed and lastPick != undefined then (
 				a = amin lastPick c
 				b = amax lastPick c
-				picks = for i = a to b collect i
+				picks = #()
+				for pc = a to b do append picks pc
 			) else picks = #(c)
 			if not keyboard.shiftPressed do lastPick = c
 			-- Only the colours change: rebuilding the list inside its own click event would drop the clicked line.
 			paintPicks()
 			if picks.count > 1 do (
-				roots = for i in picks where isValidNode carList[i][6] collect carList[i][6]
+				roots = #()
+				for pc in picks where isValidNode carList[pc][6] do append roots carList[pc][6]
 				if roots.count > 0 do select roots
 			)
 		)
@@ -3325,13 +3335,15 @@ ca.metre = units.decodeValue "1m"
 			)
 		)
 		on btnBuild pressed do (
-			local cs = chosenCars()
+			local cs = chosenCars(), msg
 			if cs.count == 0 then messageBox (if carList.count == 0 then "Press Auto detect cars first." else "Select a car (or any of its parts) in the list.") title:"Car Rig"
 			else (
 				builtNow = #()
 				for c in cs do buildCar c
 				fillTree()
-				if builtNow.count > 0 then select builtNow else messageBox (listText (for c in cs collect carList[c][2]) + "\n\nLog: " + logPath) title:"Car Rig"
+				msg = ""
+				for ci in cs do msg += carList[ci][2] + "\n"
+				if builtNow.count > 0 then select builtNow else messageBox (msg + "\nLog: " + logPath) title:"Car Rig"
 			)
 		)
 		on btnBuildAll pressed do (
@@ -3566,12 +3578,15 @@ ca.metre = units.decodeValue "1m"
 		)
 		-- Paths: the splines picked with Use selected splines.
 		fn showPaths = (
-			pathList = for p in pathList where isValidNode p collect p
-			lblPaths.text = case pathList.count of (
+			local txt
+			pathList = for pp in pathList where isValidNode pp collect pp
+			txt = case pathList.count of (
 				0: "No paths picked."
 				1: "Path: " + pathList[1].name
-				default: pathList.count as string + " paths: " + listText (for p in pathList collect p.name)
+				default: pathList.count as string + " paths:"
 			)
+			if pathList.count > 1 do for pp in pathList do txt += " " + pp.name
+			lblPaths.text = txt
 		)
 		-- Puts the cars on the paths: shuffled, then dealt out one path at a time, so each path gets an even share.
 		-- Cars not built get the path in their Spline part; with Built rigs too, rigged cars are rebuilt on theirs.
@@ -3582,41 +3597,46 @@ ca.metre = units.decodeValue "1m"
 		-- to 8 m gaps squeezed to fit. The start point is the rig's Forward offset: set now on built rigs, at build
 		-- on the rest. Returns #(cars placed, cars with no path, rigs whose scripts are too old for an offset).
 		fn randomStarts cs = (
-			local keys = #(), groups = #(), sp, k, len, t, d, pos, c, done = 0, noPath = 0, old = #(), spaceM = units.decodeValue "8m"
-			for c in cs do (
-				sp = if isValidNode carList[c][6] then (nodesFrom (rawProp carList[c][6] "MaxCarRig_inPath"))[1] else carList[c][1][7]
+			-- Max 2026 throws "Bad free thunk" when a for-loop's variable has the name of a declared local, or a
+			-- for-collect inside a nested expression reads the function's locals. So: loop variables (ci, pk, pj,
+			-- pq) are never declared, and every list is built in its own statement.
+			local keys = #(), groups = #(), sp, kk, len, slot, tmp, sw, d, pos, car, done = 0, noPath = 0, old = #(), spaceM = units.decodeValue "8m", scr
+			for ci in cs do (
+				sp = if isValidNode carList[ci][6] then (nodesFrom (rawProp carList[ci][6] "MaxCarRig_inPath"))[1] else carList[ci][1][7]
 				if isValidNode sp then (
-					k = findItem keys sp
-					if k == 0 do (
+					kk = findItem keys sp
+					if kk == 0 do (
 						append keys sp
 						append groups #()
-						k = keys.count
+						kk = keys.count
 					)
-					append groups[k] c
+					append groups[kk] ci
 				) else noPath += 1
 			)
-			for k = 1 to keys.count do (
-				for i = groups[k].count to 2 by -1 do (
-					t = random 1 i
-					c = groups[k][i]
-					groups[k][i] = groups[k][t]
-					groups[k][t] = c
+			for pk = 1 to keys.count do (
+				for pq = groups[pk].count to 2 by -1 do (
+					sw = random 1 pq
+					tmp = groups[pk][pq]
+					groups[pk][pq] = groups[pk][sw]
+					groups[pk][sw] = tmp
 				)
-				len = curveLength keys[k] 1
-				t = len * 0.7 / groups[k].count
-				pos = if t >= spaceM then (for j = 1 to groups[k].count collect (j - 1 + random 0.0 0.7) * t) \
-					else (for j = 1 to groups[k].count collect amin ((j - 1) * spaceM) (len * 0.7))
-				for j = 1 to groups[k].count do (
-					c = groups[k][j]
-					d = pos[j]
-					while carList[c].count < 7 do append carList[c] undefined
-					carList[c][7] = d
-					if isValidNode carList[c][6] then (
+				len = curveLength keys[pk] 1
+				slot = len * 0.7 / groups[pk].count
+				pos = #()
+				for pj = 1 to groups[pk].count do
+					append pos (if slot >= spaceM then (pj - 1 + random 0.0 0.7) * slot else amin ((pj - 1) * spaceM) (len * 0.7))
+				for pj = 1 to groups[pk].count do (
+					car = groups[pk][pj]
+					d = pos[pj]
+					while carList[car].count < 7 do append carList[car] undefined
+					carList[car][7] = d
+					if isValidNode carList[car][6] do (
 						-- Rigs built before 0.26.1 have scripts without the Forward offset until they are refreshed.
-						if findString ((try (carList[c][6].transform.controller.script) catch ("")) as string) "offFwd" == undefined then append old carList[c][6].name
-						else setStartGap carList[c][6] d
+						scr = (try (carList[car][6].transform.controller.script) catch ("")) as string
+						if findString scr "offFwd" == undefined then append old carList[car][6].name
+						else setStartGap carList[car][6] d
 					)
-					logLine ("Start point: car " + c as string + " " + (units.formatValue d) + " along " + keys[k].name)
+					logLine ("Start point: car " + car as string + " " + (units.formatValue d) + " along " + keys[pk].name)
 					done += 1
 				)
 			)
@@ -3624,51 +3644,64 @@ ca.metre = units.decodeValue "1m"
 		)
 		-- Puts the cars on the paths: shuffled, then dealt out one path at a time, so each path gets an even share.
 		-- Cars not built get the path in their Spline part; with Built rigs too, rigged cars are rebuilt on theirs.
+		-- Written flat (early return, one statement per list, loop variables never declared) for Max 2026's
+		-- "Bad free thunk" error, which fix6 hit here.
 		fn spreadCars withBuilt withStarts = (
-			local todo, k, t, sp, c, cur, moved = 0, rebuilt = 0, tally, r = undefined
+			local todo = #(), kk, tmp, sw, sp, car, cur, moved = 0, rebuilt = 0, tally = #(), r = undefined, msg
 			showPaths()
-			if pathList.count == 0 then messageBox "Select one or more splines in the viewport and press Put cars on selected splines first." title:"Car Rig"
-			else (
-				todo = for i = 1 to carList.count where isValidNode carList[i][1][1] and (if isValidNode carList[i][6] then withBuilt else not isBuilt i) collect i
-				for i = todo.count to 2 by -1 do (
-					k = random 1 i
-					t = todo[i]
-					todo[i] = todo[k]
-					todo[k] = t
-				)
-				tally = for p in pathList collect 0
-				for i = 1 to todo.count do (
-					c = todo[i]
-					k = (mod (i - 1) pathList.count) as integer + 1
-					sp = pathList[k]
-					tally[k] += 1
-					if isValidNode carList[c][6] then (
-						cur = (nodesFrom (rawProp carList[c][6] "MaxCarRig_inPath"))[1]
-						if cur != sp do (
-							logLine ("Paths: rebuild " + carList[c][6].name + " on " + sp.name)
-							doChange carList[c][6] #path sp
-							rebuilt += 1
-							-- A rebuild makes a new rig root: the list follows it.
-							syncScene()
-						)
-					) else (
-						carList[c][1][7] = sp
-						logLine ("Paths: car " + c as string + " on " + sp.name)
-					)
-					moved += 1
-				)
-				if withStarts do r = randomStarts todo
-				syncScene()
-				messageBox (if todo.count == 0 then "No cars to place. Built cars are only moved with Built rigs too ticked." \
-					else (moved as string + " car(s) placed" + (if rebuilt > 0 then (", " + rebuilt as string + " rig(s) rebuilt") else "") + ":\n" + \
-						listText (for k = 1 to pathList.count collect (pathList[k].name + " " + tally[k] as string)) + \
-						(if r != undefined and r[3].count > 0 then ("\n\nThese rigs are too old for start points; press Refresh selected rig on them, then Random start points:\n" + listText r[3]) else ""))) title:"Car Rig"
+			if pathList.count == 0 do (
+				messageBox "Select one or more splines in the viewport and press Put cars on selected splines first." title:"Car Rig"
+				return undefined
 			)
+			for ci = 1 to carList.count do
+				if isValidNode carList[ci][1][1] and (if isValidNode carList[ci][6] then withBuilt else not isBuilt ci) do append todo ci
+			for ti = todo.count to 2 by -1 do (
+				sw = random 1 ti
+				tmp = todo[ti]
+				todo[ti] = todo[sw]
+				todo[sw] = tmp
+			)
+			for pk = 1 to pathList.count do append tally 0
+			for ti = 1 to todo.count do (
+				car = todo[ti]
+				kk = (mod (ti - 1) pathList.count) as integer + 1
+				sp = pathList[kk]
+				tally[kk] += 1
+				if isValidNode carList[car][6] then (
+					cur = (nodesFrom (rawProp carList[car][6] "MaxCarRig_inPath"))[1]
+					if cur != sp do (
+						logLine ("Paths: rebuild " + carList[car][6].name + " on " + sp.name)
+						doChange carList[car][6] #path sp
+						rebuilt += 1
+						-- A rebuild makes a new rig root: the list follows it.
+						syncScene()
+					)
+				) else (
+					carList[car][1][7] = sp
+					logLine ("Paths: car " + car as string + " on " + sp.name)
+				)
+				moved += 1
+			)
+			if withStarts do r = randomStarts todo
+			syncScene()
+			if todo.count == 0 then msg = "No cars to place. Built cars are only moved with Built rigs too ticked."
+			else (
+				msg = moved as string + " car(s) placed"
+				if rebuilt > 0 do msg += ", " + rebuilt as string + " rig(s) rebuilt"
+				msg += ":"
+				for pk = 1 to pathList.count do msg += "\n  " + pathList[pk].name + ": " + tally[pk] as string
+				if r != undefined and r[3].count > 0 do
+					msg += "\n\nThese rigs are too old for start points; press Refresh selected rig on them, then Random start points:\n" + listText r[3]
+			)
+			messageBox msg title:"Car Rig"
 		)
 		-- Random start points on their current paths, for the picked cars (or all cars when one or none is picked).
 		on btnStarts pressed do (
 			local cs = chosenCars(), r
-			if cs.count < 2 do cs = for c = 1 to carList.count collect c
+			if cs.count < 2 do (
+				cs = #()
+				for ci = 1 to carList.count do append cs ci
+			)
 			if cs.count == 0 then messageBox "No cars in the list. Press Auto detect cars, or open a scene with rigs." title:"Car Rig"
 			else (
 				undo "Random start points" on (r = randomStarts cs)
@@ -3922,10 +3955,11 @@ ca.metre = units.decodeValue "1m"
 		MaxCarRig_UI.syncScene()
 		MaxCarRig_UI.showSpeedState()
 		MaxCarRig_UI.watchScene()
-		local broken = MaxCarRig_UI.brokenRigs()
+		local broken = MaxCarRig_UI.brokenRigs(), brokenMsg = ""
+		for br in broken do brokenMsg += "\n  " + br.name
 		if broken.count > 0 do (
 			select broken
-			messageBox (broken.count as string + " rig(s) can't be read (half-built by an earlier failed build, or very old):\n" + MaxCarRig_UI.listText (for r in broken collect r.name) + \
+			messageBox (broken.count as string + " rig(s) can't be read (half-built by an earlier failed build, or very old):" + brokenMsg + \
 				"\n\nThey are selected now. Press Remove selected rig, then Auto detect cars and Build all cars.") title:"Car Rig"
 		)
 	)
