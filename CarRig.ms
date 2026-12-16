@@ -1760,6 +1760,11 @@ ca.metre = units.decodeValue "1m"
 				tooltip:"The selected car's colour. Its rig's helpers (rectangle, BOTTOM, wheel helpers, tyre outlines) are drawn in it."
 			spinner spMatte "Matte ID (Object ID)" type:#integer range:[0, 999, 0] fieldwidth:40 offset:[0,7] enabled:false \
 				tooltip:"The selected car's Object ID (G-Buffer). 0 = none. MultiMatte render elements are updated to match."
+			-- Speed set here is used when the car is built (like Set run from speed on the rig); a built car's rig
+			-- changes at once. 0 keeps the default: the car drives the whole spline over the timeline.
+			spinner spCarSpeed "Speed (0 = fit timeline)" range:[0, 500, 0] fieldwidth:44 across:2 align:#left offset:[0,4] enabled:false \
+				tooltip:"The selected cars' speed. Used when they are built; a built car's rig changes at once (its last Progress key moves)."
+			dropdownlist ddCarUnit items:#("km/h", "mph") selection:2 width:70 align:#left offset:[0,2] enabled:false
 		)
 		-- Paths: pick one spline or several, then put the cars on them. One path: every car drives it. Several: the
 		-- cars are shuffled and dealt out in turn, so each path gets a random, even share.
@@ -1769,9 +1774,9 @@ ca.metre = units.decodeValue "1m"
 				tooltip:"Select one or more splines in the viewport, then press this."
 			button btnSpread "Put cars on paths" width:158 height:26 \
 				tooltip:"One path: every car drives it. Several: cars are spread over them at random, evenly."
-			checkbox cbSpreadBuilt "Built rigs too" offset:[8,5] \
+			checkbox cbSpreadBuilt "Built rigs too" checked:true offset:[8,5] \
 				tooltip:"Also moves cars that are already rigged to their new path (each rig is rebuilt, settings and keys kept)."
-			checkbox cbSpreadGap "Random start gaps" checked:true align:#left across:2 \
+			checkbox cbSpreadGap "Random start points" checked:true align:#left across:2 \
 				tooltip:"Cars sharing a path start one behind another with random gaps (the rig's Forward offset), not all on one spot."
 			label lblPaths "No paths picked." align:#left width:320
 		)
@@ -2659,6 +2664,39 @@ ca.metre = units.decodeValue "1m"
 			if ca != undefined do with animate off (try (ca.offFwd = d) catch ())
 		)
 
+		-- Sets a rig's speed the way Set run from speed does on its modifier: the last Progress key moves so the car
+		-- covers the spline at that speed (eases included), the timeline grows if needed and Keep speed turns on.
+		-- unit 1 km/h, 2 mph (the modifier's Speed unit).
+		fn setRigSpeed root v unit = (
+			global MaxCarRig_rigCAs
+			local ca = rigParams root, sp, c, n, t0, v0, len, mps, frames, k
+			if ca == undefined or v <= 0.0 do return false
+			sp = maxOps.getNodeByHandle ca.pathHandle
+			c = getPropertyController ca "progress"
+			n = if c == undefined then 0 else c.keys.count
+			if not isValidNode sp or n < 2 do return false
+			ca.speedSet = v
+			ca.speedUnit = unit
+			t0 = c.keys[1].time
+			v0 = c.keys[1].value
+			len = (curveLength sp 1) / (amax 0.0001 ca.metre) * (100.0 - v0) / 100.0
+			mps = if unit == 2 then v / 2.23694 else v / 3.6
+			frames = len / (amax 0.01 mps) * frameRate + (if ca.easeOn then (ca.easeStart + ca.easeStop) / 2.0 else 0.0)
+			for i = n - 1 to 2 by -1 where c.keys[i].time >= t0 + frames as time do deleteKey c i
+			k = c.keys[c.keys.count]
+			k.time = t0 + frames as time
+			k.value = 100.0
+			k.inTangentType = #linear
+			k.outTangentType = #linear
+			if t0 + frames as time > animationRange.end do animationRange = interval (amin animationRange.start t0) (t0 + frames as time)
+			ca.speedLocked = true
+			if MaxCarRig_rigCAs != undefined do for e in MaxCarRig_rigCAs where e[1] == ca do e[2] = undefined
+			logLine ("Speed " + root.name + ": " + v as string + (if unit == 2 then " mph" else " km/h") + ", " + (frames as integer) as string + " frames")
+			true
+		)
+		-- A car's speed as #(value, unit), or undefined (entries made before speeds existed have no 8th item).
+		fn carSpeed c = if carList[c].count >= 8 then carList[c][8] else undefined
+
 		-- The car's render objects, which get its Object ID. A built car: every mesh under its rig that is not a rig
 		-- helper. A car not built yet: its body (or the objects it was added from) and wheels, with their children.
 		fn carParts c = (
@@ -2706,7 +2744,8 @@ ca.metre = units.decodeValue "1m"
 				miss = for k = 1 to 5 where not isValidNode sl[k] collect slotNames[k]
 				txt = "Car " + c as string + ":  " + (if isValidNode sl[1] then sl[1].name else "(no body)") + \
 					(if carList[c][3].count > 0 and not isBuilt c then (" + " + carList[c][3].count as string + " objects") else "") + \
-					(if carList[c][5] > 0 then ("   ID " + carList[c][5] as string) else "") + "   -   " + \
+					(if carList[c][5] > 0 then ("   ID " + carList[c][5] as string) else "") + \
+					(if carSpeed c != undefined then ("   " + (carSpeed c)[1] as string + (if (carSpeed c)[2] == 2 then " mph" else " km/h")) else "") + "   -   " + \
 					(if carList[c][2] != "" then carList[c][2] else if miss.count == 0 then "ready" else ("missing " + listText miss))
 				tn = tv.Nodes.Add txt
 				tn.Tag = c as string
@@ -2758,9 +2797,13 @@ ca.metre = units.decodeValue "1m"
 			local has = p != undefined and p[1] <= carList.count
 			cpCar.enabled = has
 			spMatte.enabled = has
+			spCarSpeed.enabled = has
+			ddCarUnit.enabled = has
 			if has do (
 				cpCar.color = carList[p[1]][4]
 				spMatte.value = carList[p[1]][5]
+				spCarSpeed.value = if carSpeed p[1] == undefined then 0.0 else (carSpeed p[1])[1]
+				if carSpeed p[1] != undefined do ddCarUnit.selection = (carSpeed p[1])[2]
 			)
 		)
 
@@ -2769,7 +2812,7 @@ ca.metre = units.decodeValue "1m"
 		-- wireframe colour and their Matte ID as MaxCarRig_matteID. A list entry whose rig was refreshed (a new rig
 		-- root) follows the new rig; one whose rig was removed can be built again.
 		fn syncScene = (
-			local rigs, cars, w, b, sp, sl, col, id, hit
+			local rigs, cars, w, b, sp, sl, col, id, hit, ca, spd
 			rigs = for r in shapes where getUserProp r "MaxCarRig" == true and rawProp r "MaxCarRig_inCars" != undefined collect r
 			for e in carList where e[6] != undefined and not isValidNode e[6] do (
 				hit = if isValidNode e[1][1] then (for r in rigs where findItem (nodesFrom (rawProp r "MaxCarRig_inCars")) e[1][1] != 0 collect r)[1] else undefined
@@ -2790,7 +2833,9 @@ ca.metre = units.decodeValue "1m"
 					) else col = r.wirecolor
 					id = getUserProp r "MaxCarRig_matteID"
 					if classOf id != Integer do id = 0
-					append carList #(sl, ("built " + r.name), cars, col, id, r)
+					ca = rigParams r
+					spd = if ca != undefined and (try (ca.speedLocked) catch (false)) then #(ca.speedSet, ca.speedUnit) else undefined
+					append carList #(sl, ("built " + r.name), cars, col, id, r, undefined, spd)
 					logLine ("Found rig in scene: " + r.name + ", car " + sl[1].name + (if id > 0 then (", ID " + id as string) else ""))
 				)
 			)
@@ -2942,6 +2987,7 @@ ca.metre = units.decodeValue "1m"
 				paintRig r[1] carList[c][4]
 				if carList[c].count >= 7 and carList[c][7] != undefined do setStartGap r[1] carList[c][7]
 				if cbProxy.checked do for o in carParts c do o.boxmode = true
+				if carSpeed c != undefined do setRigSpeed r[1] (carSpeed c)[1] (carSpeed c)[2]
 				if carList[c][5] > 0 do setMatteID c carList[c][5]
 			)
 			resetCar()
@@ -3062,6 +3108,19 @@ ca.metre = units.decodeValue "1m"
 			if isValidNode n do select n
 		)
 		on tv AfterSelect s e do showCarProps()
+		-- Speed for every picked car: stored for cars not built yet, applied at once to built ones.
+		fn applyCarSpeed = (
+			local v = spCarSpeed.value, u = ddCarUnit.selection
+			for c in chosenCars() do (
+				while carList[c].count < 8 do append carList[c] undefined
+				carList[c][8] = if v > 0.0 then #(v, u) else undefined
+				if v > 0.0 and isValidNode carList[c][6] do undo "Set car speed" on (setRigSpeed carList[c][6] v u)
+			)
+			fillTree()
+		)
+		on spCarSpeed changed v inSpin do if not inSpin do applyCarSpeed()
+		on spCarSpeed entered inSpin inCancel do if not inCancel do applyCarSpeed()
+		on ddCarUnit selected i do if spCarSpeed.value > 0.0 do applyCarSpeed()
 		-- Ctrl+click and Shift+click pick several cars; a plain click picks one. Picking several cars with rigs selects
 		-- those rigs in the scene too, so Edit rig (offsets, new spline) changes them all at once.
 		on tv NodeMouseClick s e do (
@@ -3356,7 +3415,7 @@ ca.metre = units.decodeValue "1m"
 		-- With gaps on, cars sharing a path are spaced along it: each one 8 m behind the next plus a random 0 to 6 m,
 		-- in shuffled order, squeezed to fit in the first 60% of the path on a short spline.
 		fn spreadCars withBuilt withGaps = (
-			local todo, k, t, sp, c, cur, moved = 0, rebuilt = 0, tally, gaps, d, len, spaceM = units.decodeValue "8m", jitterM = units.decodeValue "6m"
+			local todo, k, t, sp, c, cur, moved = 0, rebuilt = 0, tally, gaps, d, len, spaceM = units.decodeValue "8m"
 			showPaths()
 			if pathList.count == 0 then messageBox "Select one or more splines in the viewport and press Use selected splines first." title:"Car Rig"
 			else (
@@ -3369,21 +3428,29 @@ ca.metre = units.decodeValue "1m"
 				)
 				tally = for p in pathList collect 0
 				gaps = for p in pathList collect #()
+				-- Random start points: the first 70% of each path is cut into one stretch per car on it, and each car
+				-- starts at a random point in the first 70% of its stretch, so even a car alone on a path gets a random
+				-- start and cars sharing one never start on top of each other. A path too short for 8 m stretches
+				-- falls back to 8 m gaps squeezed to fit.
 				for i = 1 to todo.count do (
 					k = (mod (i - 1) pathList.count) as integer + 1
-					append gaps[k] (if gaps[k].count == 0 then 0.0 else gaps[k][gaps[k].count] + spaceM + random 0.0 jitterM)
+					append gaps[k] 0.0
 				)
 				for k = 1 to pathList.count where gaps[k].count > 0 do (
 					len = curveLength pathList[k] 1
-					d = gaps[k][gaps[k].count]
-					if d > len * 0.6 do gaps[k] = for g in gaps[k] collect g * len * 0.6 / d
+					t = len * 0.7 / gaps[k].count
+					if t >= spaceM then gaps[k] = for j = 1 to gaps[k].count collect (j - 1 + random 0.0 0.7) * t
+					else (
+						gaps[k] = for j = 1 to gaps[k].count collect (j - 1) * spaceM
+						d = gaps[k][gaps[k].count]
+						if d > len * 0.7 do gaps[k] = for g in gaps[k] collect g * len * 0.7 / d
+					)
 				)
 				for i = 1 to todo.count do (
 					c = todo[i]
 					k = (mod (i - 1) pathList.count) as integer + 1
 					sp = pathList[k]
 					tally[k] += 1
-					-- Gaps are taken in turn, so the first car dealt to a path starts at its start.
 					d = if withGaps then gaps[k][tally[k]] else undefined
 					while carList[c].count < 7 do append carList[c] undefined
 					carList[c][7] = d
