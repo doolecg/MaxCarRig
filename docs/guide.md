@@ -1,10 +1,10 @@
 # V1 Simple Car Rig: full guide
 
-This guide takes you from a car model to a finished, baked drive. It covers every button in the tool and every setting on the rig. Version 0.27.0.
+This guide takes you from a car model to a finished, baked drive. It covers every button in the tool and every setting on the rig. Version 0.28.0.
 
 Read this first:
 
-1. Name your parts (section 2). Auto detect cars then lists every car in the scene, ready to build.
+1. Name your parts (section 2). Detect then lists every car in the scene, ready to build.
 2. Every setting you will want to change after building is on the rig's Car Rig modifier (section 6), not in the tool window.
 3. For smooth playback, or to take the drive to Chaos Vantage, bake it (section 9).
 4. Something wrong? Press Open log in the tool and send the log.
@@ -18,7 +18,7 @@ You can also run `CarRig.ms` with Scripting > Run Script. To update, drag the ne
 
 ### Updating to 0.26
 
-Rigs built with an older version keep their old scripts until you select each one and press Refresh selected rig. Do that once per rig: it brings in the faster playback with several cars and the fix below, and keeps every setting and key.
+Rigs built with an older version keep their old scripts until you select each one and press Refresh. Do that once per rig: it brings in the faster playback with several cars and the fix below, and keeps every setting and key.
 
 If a scene shows a flood of Script Controller "Call stack overflow" errors, two cars are using each other as ground (older versions could do this in Exclude list mode). Click through the errors, open the tool, and say yes when it offers to rebuild those rigs. Then save the scene.
 
@@ -35,7 +35,7 @@ Auto detect finds parts by name. Spaces, dashes and upper or lower case do not m
 
 ### Several cars in one scene
 
-Copies of a car keep working: a number on the end of a name is ignored, so BODY001 and FRONT_LEFT001 are found like BODY and FRONT_LEFT. Auto detect cars lists them all. Parts already in a rig are skipped, wheels inside or nearest the car win, and each car gets its own BOTTOM. Cars can share one spline and one road, each with its own speed and settings.
+Copies of a car keep working: a number on the end of a name is ignored, so BODY001 and FRONT_LEFT001 are found like BODY and FRONT_LEFT. Detect lists them all. Parts already in a rig are skipped, wheels inside or nearest the car win, and each car gets its own BOTTOM. Cars can share one spline and one road, each with its own speed and settings.
 
 Naming rule for several cars: give every part of one car the same name before the part, or the same number after it. Plain names (BODY, FRONT_LEFT, CAR PATH) still work for the first car.
 
@@ -55,30 +55,30 @@ Put each wheel's pivot in its centre: select the wheel, Hierarchy panel > Affect
 
 ### Which way the car faces
 
-The car can face any world direction. With both front wheels in the car's list, the tool works out which way the car faces from them. Without them, set Car front faces (world) to the axis the nose points along.
+The car can face any world direction. With both front wheels in the car's list, the tool works out which way the car faces from them. Without them, set Car front faces to the axis the nose points along.
 
 ## 3. The tool window, top to bottom
 
 The tool is one window of folding panels: click a panel's title to open or close it. Cars is open at the top, under a thin strip with the version; Edit rig, Render masks, Bake, Testing and About start folded.
 
-### Setup guide
+### Guide
 
 A short version of this guide in a pop-up.
 
 ### Cars
 
-- Auto detect cars: lists every car not rigged yet, each with its parts: Body, the four wheels, BOTTOM and Spline. It finds CAR SURFACE as ground too. Missing parts show in orange and each car's line says ready or what is missing.
-- Add selection as a car: for a car without a BODY name. Select it (its group, or body and wheels) first; wheels inside are found by name.
-- Fix a part: drag it onto another part and the two swap (in one car or between cars; dropped on a car's line, it swaps with the same part of that car). Or select the part, press Pick from scene and click its object in the viewport. Picking one part of a closed group picks the whole wheel group. Clear part empties it, Remove car takes the car off the list, and double-clicking a part selects it in the scene.
+- Detect: lists every car not rigged yet, each with its parts: Body, the four wheels, BOTTOM and Spline. It finds CAR SURFACE as ground too. Missing parts show in orange and each car's line says ready or what is missing.
+- Add selected: for a car without a BODY name. Select it (its group, or body and wheels) first; wheels inside are found by name.
+- Fix a part: drag it onto another part and the two swap (in one car or between cars; dropped on a car's line, it swaps with the same part of that car). Or select the part, press Pick part and click its object in the viewport. Picking one part of a closed group picks the whole wheel group. Clear part empties it, Remove car takes the car off the list, and double-clicking a part selects it in the scene.
 - An empty BOTTOM is made under the middle of the car at build, on its lowest point; move it up or down later if the car sits too low or high. An empty Spline gets a straight 30 m one.
-- Set BOTTOM for selected car: select the car in the list, then pick the helper that marks where the car meets the ground. Make BOTTOM now puts one at the car's lowest point and selects it, so you can move it before building. A BOTTOM can't be part of the car or belong to another rig.
+- BOTTOM Pick: select the car in the list, then pick the helper that marks where the car meets the ground. BOTTOM Make puts one at the car's lowest point and selects it, so you can move it before building. A BOTTOM can't be part of the car or belong to another rig.
 - Colours: every car gets its own colour, shown as a square before its name. Its rig (rectangle, BOTTOM, aim, wheel helpers, tyre outlines, camera mounts) is drawn in that colour, so you can tell the rigs apart in the viewport. Select a car and use Rig colour to change it.
-- Matte ID: the selected car's Object ID, for render masks (see MultiMatte below). 0 means none.
-- Several cars at once: Ctrl+click cars in the list to pick or drop them, Shift+click to pick a run. Remove car, Build selected car, Rig colour and Matte ID then act on all of them. Picking several rigged cars also selects their rigs in the scene, so Edit rig's offsets and New spline change them together.
-- Viewport (all rigs): Show proxies (off by default, so new rigs show the car mesh) shows each rig as a simple car shape with cylinder wheels in the car's colour instead of the real car; renders use the real car (two callbacks saved in the scene show it again while rendering). Each rig can choose for itself on its Car Rig modifier's display panel (Viewports show: Proxy or Car mesh). Turn proxies off before a Vantage live link or .vrscene export, which may not run those callbacks. Fast preview sets every rig's Collision detail to 4 for quicker playback and keeps the old value; untick it before rendering or baking. For the smoothest playback, bake (section 9).
+- ID: the selected car's Object ID, for render masks (see MultiMatte below). 0 means none.
+- Several cars at once: Ctrl+click cars in the list to pick or drop them, Shift+click to pick a run. Remove car, Build, Rig colour and Matte ID then act on all of them. Picking several rigged cars also selects their rigs in the scene, so Edit rig's offsets and New spline change them together.
+- Viewport (Build strip): Proxies (off by default, so new rigs show the car mesh) shows each rig as a simple car shape with cylinder wheels in the car's colour instead of the real car; renders use the real car (two callbacks saved in the scene show it again while rendering). Each rig can choose for itself on its Car Rig modifier's display panel (Viewports show: Proxy or Car mesh). Turn proxies off before a Vantage live link or .vrscene export, which may not run those callbacks. Fast preview sets every rig's Collision detail to 4 for quicker playback and keeps the old value; untick it before rendering or baking. For the smoothest playback, bake (section 9).
 - Speed: set a speed (km/h, mph or m/s) for the selected or picked cars before building; the car is built to drive its spline at that speed, like Set run from speed on the rig. On a built car the rig changes at once. 0 keeps the default (the whole spline over the timeline).
 - Run frames: how long the run lasts at that speed, at the scene's frame rate. 0 drives to the end of the spline. Short of the spline, the car stops part way; past its end, it arrives early and waits.
-- Paths: the list shows each path with its length and the cars on it. Auto detect cars (or Find PATH splines) lists every spline with PATH in its name, any case (PATH1, PATH_2, CAR PATH). Add selected adds the splines selected in the viewport; Remove takes the highlighted one off the list. Put cars on listed paths then gives every car in the list a path: with one path they all drive it; with several, the cars are shuffled and dealt out in turn, so each path gets a random, even share. Cars already rigged only move when Built rigs too is ticked (each is rebuilt on its new path, settings and keys kept). With random start points ticked, each car starts at a random point in the first 70% of its path, and cars sharing a path never start on top of each other (each gets its own stretch). The start point is the rig's Forward offset, so you can change it later in Edit rig. Built rigs too is on by default. To shuffle start points without changing paths, pick cars (or none for all) and press Random start points.
+- Paths: the list shows each path with its length and the cars on it. Detect (or Find under Paths) lists every spline with PATH in its name, any case (PATH1, PATH_2, CAR PATH). + adds the splines selected in the viewport; - takes the highlighted one off the list. Place cars then gives every car in the list a path: with one path they all drive it; with several, the cars are shuffled and dealt out in turn, so each path gets a random, even share. Cars already rigged only move when Built rigs too is ticked (each is rebuilt on its new path, settings and keys kept). With Random starts ticked, each car starts at a random point in the first 70% of its path, and cars sharing a path never start on top of each other (each gets its own stretch). The start point is the rig's Forward offset, so you can change it later in Edit rig. Built rigs too is on by default. To shuffle start points without changing paths, pick cars (or none for all) and press the Random starts button. Shuffle deals the cars out again.
 - Rigs already in the scene are listed when the tool opens and when you open another scene, with their colour, ID and parts, so a scene you come back to shows what is what. Rigs built before 0.27 get a colour the first time they are listed.
 
 ### Mode
@@ -91,24 +91,24 @@ A short version of this guide in a pop-up.
 
 - Include list: only the objects in the list are ground.
 - Exclude list: every visible mesh except the list and the car is ground (the tool takes the list when you press Build). Other rigged cars and baked copies never count as ground.
-- Ray start above spline: how far above the spline the tool looks down for ground. Keep it above the highest bump but below any bridge the car drives under.
+- Ray start: how far above the spline the tool looks down for ground. Keep it above the highest bump but below any bridge the car drives under.
 - Add selected, Remove, Clear: change the list.
 
 ### Options (all cars)
 
 - Wheel centre: Pivot point, or Tyre centre (the middle of the tyre's box, if your pivots are not centred).
-- Car front faces (world): only used when the front wheels are missing.
+- Car front faces: only used when the front wheels are missing.
 - Look ahead: how far ahead along the spline the steering aims.
 - Max steer (deg): the furthest the front wheels turn.
 - Bank (deg per g): how far the body leans in a turn.
-- Own layer for each rig and its car: on by default. Untick it to leave them on their own layers.
+- Own layers: on by default. Untick it to leave them on their own layers.
 
 ### Build, Refresh, Remove
 
-- Build selected car: builds the car selected in the list (or the car of the selected part). Undo works.
+- Build: builds the car selected in the list (or the car of the selected part). Undo works.
 - All cars (advanced): tick it and Build, Refresh and Remove act on every car in the list or rig in the scene, and the buttons say so (Build all cars, Refresh all rigs, Remove all rigs). Each car's line then says built, or why not.
-- Refresh selected rig: rebuilds the selected rig from the same car, spline and ground, keeping every setting and your Progress keys. Use it after editing the car.
-- Remove selected rig: takes the rig off and puts the car back where it was, in its old groups and on its old layers. Cameras you added stay.
+- Refresh: rebuilds the selected rig from the same car, spline and ground, keeping every setting and your Progress keys. Use it after editing the car.
+- Remove: takes the rig off and puts the car back where it was, in its old groups and on its old layers. Cameras you added stay.
 
 ### Edit rig
 
@@ -118,7 +118,7 @@ Select the rig's rectangle first. The panel then follows that rig, so you can se
 - New spline for selected rigs: move every selected rig (or the one shown) to another spline, keeping settings and keys.
 - New BOTTOM for this rig: place a helper where the car should meet the ground (at the current frame), then pick it. The rig is rebuilt with it, keeping settings and keys.
 - Rig mode and Change rig mode: switch a built rig between Simple, Body and Per wheel. The rig is rebuilt, keeping settings and keys. Refresh keeps the mode the rig was built in, so use this to change it. Per wheel needs the car's four wheels and ground on the rig: add ground first.
-- Offset from spline and ground: Side moves the car left (+) or right (-) of the spline, Forward moves it along the spline, Height lifts or drops it so it sits right on the road. They change every selected rig. With Auto Key on they set a key, so a car can drift across a lane or pull ahead. Rigs built before 0.26.1 need Refresh selected rig first.
+- Offset from spline and ground: Side moves the car left (+) or right (-) of the spline, Forward moves it along the spline, Height lifts or drops it so it sits right on the road. They change every selected rig. With Auto Key on they set a key, so a car can drift across a lane or pull ahead. Rigs built before 0.26.1 need Refresh first.
 
 ### Render masks (MultiMatte)
 
@@ -128,7 +128,7 @@ For V-Ray. Works on every car in the Cars list.
 - One ID per car: car 1 gets First ID, car 2 the next, and so on, in list order.
 - Random IDs: each car gets a random ID from First ID to Last ID, all different while the range has enough IDs.
 - Set up MultiMatte: sets each car's Object ID on all its render objects and adds MultiMatte render elements named `CarRig_MultiMatte_...`, three IDs to each (red, green, blue). Press it again to start over; other render elements are left alone.
-- To change one car afterwards, select it in the Cars list and set Matte ID. Cars sharing an ID share a mask. The MultiMatte elements update to match.
+- To change one car afterwards, select it in the Cars list and set ID under Selected car. Cars sharing an ID share a mask. The MultiMatte elements update to match.
 - Not on V-Ray? The IDs are still set on the cars, so your renderer's own Object ID mask can use them.
 
 ### Bake
@@ -206,7 +206,7 @@ Viewports show: Proxy (a car shape and cylinder wheels, quick to draw) or Car me
 - Tyre spin x: 1 is real rolling, 0 stops the wheels, above 1 gives wheelspin.
 - Suspension: 0 to 1, how much each wheel follows the ground under it.
 - Travel: how far a wheel can move up and down.
-- Ray height: the same as Ray start above spline in the tool window.
+- Ray height: the same as Ray start in the tool window.
 - Collision detail: how many points each tyre is tested at. Higher is smoother over sharp kerbs, but slower.
 - Lift smoothing: softens the wheels rising and falling. Raise it if wheels jitter.
 
@@ -268,18 +268,18 @@ Hidden rigs are not exported, so the copy is what Vantage sees.
 
 ## 10. Removing a rig
 
-Select the rig rectangle and press Remove selected rig. The car goes back to where it was before the rig, with its old parents, groups and layers. Cameras you added stay in the scene.
+Select the rig rectangle and press Remove. The car goes back to where it was before the rig, with its old parents, groups and layers. Cameras you added stay in the scene.
 
 ## 11. Problems and fixes
 
-- The car sits sideways or drives backwards: the front direction was wrong. Put both front wheels in the car's list, or set Car front faces (world), then Remove and Build again. To drive the other way along the spline, tick Reverse along spline.
+- The car sits sideways or drives backwards: the front direction was wrong. Put both front wheels in the car's list, or set Car front faces, then Remove and Build again. To drive the other way along the spline, tick Reverse along spline.
 - The car floats or sinks: move BOTTOM, or fit the tyre outlines (section 5).
 - A wheel sits in the road: fit its tyre outline and press Update rig from helpers.
-- The car falls through the road in places: the spline dips under the road there. Raise Ray start above spline, or lift the spline.
-- The car jumps onto a bridge above it: lower Ray start above spline so the rays start under the bridge.
+- The car falls through the road in places: the spline dips under the road there. Raise Ray start, or lift the spline.
+- The car jumps onto a bridge above it: lower Ray start so the rays start under the bridge.
 - Wheels jitter: raise Lift smoothing, or raise Collision detail.
 - Playback is slow: bake a copy (section 9).
-- A car is missing from the list: its body needs a BODY name (see the naming rule in section 2), or it is already rigged. Or select it and press Add selection as a car.
+- A car is missing from the list: its body needs a BODY name (see the naming rule in section 2), or it is already rigged. Or select it and press Add selected.
 - A car took another car's wheel: drag the wheel onto the right car's slot (the two swap), or give each car's parts their own prefix or number.
 - A car's line says not built: the reason follows it, and the log has the details.
 - "Call stack overflow" errors from every Script Controller: see Updating to 0.26 (section 1).

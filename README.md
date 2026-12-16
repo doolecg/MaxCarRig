@@ -9,7 +9,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="Licence: proprietary" src="https://img.shields.io/badge/licence-proprietary-f2a516?style=flat-square&labelColor=161616"></a>
   <img alt="3ds Max 2017 or newer" src="https://img.shields.io/badge/3ds%20Max-2017%2B-f2a516?style=flat-square&labelColor=161616">
-  <img alt="Version 0.27.0" src="https://img.shields.io/badge/version-0.27.0-f2a516?style=flat-square&labelColor=161616">
+  <img alt="Version 0.28.0" src="https://img.shields.io/badge/version-0.28.0-f2a516?style=flat-square&labelColor=161616">
 </p>
 
 <p align="center">
@@ -31,7 +31,7 @@ Needs 3ds Max 2017 or newer on Windows.
 
 1. Drag `dist/V1_SimpleCarRig.mzp` onto a 3ds Max viewport. The tool opens, and an SCR button is added under the V1_Scripts category for toolbars and hotkeys.
 2. Name your parts BODY, FRONT_LEFT, FRONT_RIGHT, BACK_LEFT and BACK_RIGHT, the spline CAR PATH and the road CAR SURFACE. For several cars, give each car's parts one prefix (RED_BODY, RED_FRONT_LEFT, RED_CAR_PATH) or one number (BODY_2, FRONT_LEFT_2).
-3. Press Auto detect cars. Every car is listed with its parts; fix any part by dragging or picking. Then tick All cars, press Build, and play.
+3. Press Detect. Every car is listed with its parts; fix any part by dragging or picking. Then tick All cars, press Build, and play.
 
 That's it. The car drives the spline over the timeline. Select the `<car>_CarRig` rectangle to change speed, steering, suspension and more on its Car Rig modifier. No spline or ground yet? Build still works: the car rides a straight 30 m spline until you pick the real ones.
 
@@ -69,7 +69,7 @@ The whole tool is one file, `CarRig.ms`. Its layout is listed at the top of the 
 powershell -File tools/build-mzp.ps1    # dist\V1_SimpleCarRig.mzp
 ```
 
-After installing a new version, select each rig in old scenes and press Refresh selected rig to give it the new scripts.
+After installing a new version, select each rig in old scenes and press Refresh to give it the new scripts.
 
 `tools/test-scene.ms` builds a test scene at real-world size: a street with a cambered road, a hump, dropped kerbs, a test car named for Auto detect and two paths. It resets the scene, asking you to save first. How the parts fit together is in [docs/systems.md](docs/systems.md), the reasons behind them in [docs/design.md](docs/design.md), and the user guide in [docs/guide.md](docs/guide.md).
 

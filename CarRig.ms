@@ -1310,9 +1310,9 @@ buttonText:"SCR"
 
 		-- PART 4. Small helpers used by the tool (not by the rig scripts).
 
-		local toolVersion = "0.27.0"
+		local toolVersion = "0.28.0"
 		-- The test build within a version, so a log or the About panel says exactly which file is loaded.
-		local toolBuild = "fix15"
+		local toolBuild = "release"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (
@@ -1808,101 +1808,117 @@ ca.metre = units.decodeValue "1m"
 		-- PART 6. The dialog's controls.
 		-- One width scale throughout so edges line up: 500 full width outside groups, 488 inside a group, and
 		-- columns (across:2 / across:3) a few pixels under their share so neighbours never touch.
-		button btnGuide "Setup guide" width:500 height:26 offset:[0,2]
-		-- Cars: Auto detect lists every car not rigged yet, each with its parts. Fix a part by dragging it onto
+		-- Layout (fix16, after the approved v2 mockup): short labels with the help in tooltips, small buttons in
+		-- rows of six under each list, the selected car's settings on one line, and a build strip at the bottom.
+		-- Rows of small buttons use across:6 (cells about 81 wide, buttons 76) so their edges line up panel to panel.
+		button btnGuide "Guide" width:76 height:22 align:#right offset:[0,2] tooltip:"How to name and set up the cars, step by step."
+		-- Cars: Detect lists every car not rigged yet, each with its parts. Fix a part by dragging it onto
 		-- another (the two swap) or by picking it in the scene, then build the selected car or all of them.
 		group "Cars"
 		(
-			button btnAuto "Auto detect cars" width:240 height:32 across:2 \
-				tooltip:"Finds every car not rigged yet by name. Several cars: give each car's parts one prefix (RED_BODY, RED_FRONT_LEFT, RED_CAR_PATH) or one number (BODY_2, FRONT_LEFT_2, CAR_PATH_2)."
-			button btnCar "Add selection as a car" width:240 height:32
+			label lblCarsHint "Ctrl/Shift+click picks several" align:#left width:160 across:3 offset:[0,6]
+			button btnAuto "Detect" width:150 height:24 align:#right \
+				tooltip:"Finds every car not rigged yet by name, and lists splines named PATH. Several cars: give each car's parts one prefix (RED_BODY, RED_FRONT_LEFT, RED_CAR_PATH) or one number (BODY_2, FRONT_LEFT_2, CAR_PATH_2)."
+			button btnCar "Add selected" width:150 height:24 align:#right \
+				tooltip:"Adds the objects selected in the viewport as one car. Wheels inside it are found by name; pick the rest in the list."
 			dotNetControl tv "System.Windows.Forms.TreeView" width:488 height:132 offset:[0,4]
-			pickbutton pbSlot "Pick from scene" width:158 height:26 across:3 offset:[0,4] tooltip:"Select a part in the list, then pick its object in the viewport."
-			button btnClearSlot "Clear part" width:158 height:26 offset:[0,4]
-			button btnDelCar "Remove car" width:158 height:26 offset:[0,4] \
+			pickbutton pbSlot "Pick part" width:76 height:24 across:6 offset:[0,4] tooltip:"Select a part in the list, then pick its object in the viewport."
+			button btnClearSlot "Clear part" width:76 height:24 offset:[0,4] tooltip:"Empties the selected part of the car."
+			button btnDelCar "Remove car" width:76 height:24 offset:[0,4] \
 				tooltip:"Takes the selected car (or every Ctrl/Shift-picked car) off the list. Rigs stay in the scene."
+			label lblBottom "BOTTOM:" align:#right offset:[0,8]
 			-- BOTTOM is where the car meets the ground: the lowest point of the tyres, centred under the car.
-			pickbutton pbBottom "Set BOTTOM for selected car" width:240 height:26 across:2 \
-				tooltip:"Select the car in the list, then pick the helper (or any object) that marks the bottom of the car."
-			button btnMakeBottom "Make BOTTOM now (then move it)" width:240 height:26 \
-				tooltip:"Makes a BOTTOM helper at the lowest point of the selected car and selects it, so you can move it before building."
+			pickbutton pbBottom "Pick" width:76 height:24 offset:[0,4] \
+				tooltip:"Set BOTTOM: select the car in the list, then pick the helper (or any object) that marks the bottom of the car."
+			button btnMakeBottom "Make" width:76 height:24 offset:[0,4] \
+				tooltip:"Makes a BOTTOM helper at the bottom of the selected car's tyres and selects it, so you can move it before building."
 		)
-		-- Settings for the car selected in the list, or for every picked car (Ctrl+click, Shift+click). Each car has
-		-- its own colour (the swatch in the list) and its rig is drawn in it. Matte ID is the car's Object ID for
-		-- MultiMatte. Speed is used when the car is built (like Set run from speed); a built rig changes at once.
-		group "Selected cars (Ctrl+click or Shift+click to pick several)"
+		-- Settings for the car selected in the list, or for every picked car (Ctrl+click, Shift+click), on one line.
+		-- Each car has its own colour (the swatch in the list) and its rig is drawn in it. ID is the car's Object ID
+		-- for MultiMatte. Speed and Frames are used when the car is built (like Set run from speed); a built rig
+		-- changes at once.
+		group "Selected car"
 		(
-			colorpicker cpCar "Colour" color:(color 255 91 35) modal:false width:200 height:22 across:2 align:#left enabled:false \
+			colorpicker cpCar "" color:(color 255 91 35) modal:false width:80 height:20 across:5 align:#left offset:[0,2] enabled:false \
 				tooltip:"The car's colour. Its rig (rectangle, BOTTOM, helpers, tyre outlines, proxy) is drawn in it."
-			spinner spMatte "Matte ID" type:#integer range:[0, 999, 0] fieldwidth:44 align:#right offset:[0,3] enabled:false \
-				tooltip:"The car's Object ID (G-Buffer) for MultiMatte. 0 = none. The tool's MultiMatte elements follow."
-			spinner spCarSpeed "Speed (0 = fit timeline)" range:[0, 500, 0] fieldwidth:44 across:2 align:#left offset:[0,4] enabled:false \
-				tooltip:"Used when the car is built; a built car's rig changes at once (its last Progress key moves)."
-			dropdownlist ddCarUnit items:#("km/h", "mph", "m/s") selection:2 width:70 align:#right offset:[0,2] enabled:false
-			spinner spCarFrames "Run frames (0 = to the end)" type:#integer range:[0, 1000000, 0] fieldwidth:44 across:2 align:#left offset:[0,4] enabled:false \
-				tooltip:"How long the run lasts at that speed. Short of the spline: the car stops part way. Past its end: the car arrives early and waits."
-			label lblCarFps "" align:#right offset:[0,4] width:150
+			spinner spMatte "ID" type:#integer range:[0, 999, 0] fieldwidth:40 align:#right offset:[0,4] enabled:false \
+				tooltip:"Matte ID: the car's Object ID (G-Buffer) for MultiMatte. 0 = none. The tool's MultiMatte elements follow."
+			spinner spCarSpeed "Speed" range:[0, 500, 0] fieldwidth:40 align:#right offset:[0,4] enabled:false \
+				tooltip:"Cruise speed. 0 = fit the timeline. Used when the car is built; a built car's rig changes at once (its last Progress key moves)."
+			dropdownlist ddCarUnit items:#("km/h", "mph", "m/s") selection:2 width:64 align:#right offset:[0,2] enabled:false \
+				tooltip:"Speed unit."
+			spinner spCarFrames "Frames" type:#integer range:[0, 1000000, 0] fieldwidth:44 align:#right offset:[0,4] enabled:false \
+				tooltip:"Run frames at the scene's frame rate. 0 = until the car reaches the end of its spline. Short of the spline: the car stops part way. Past its end: the car arrives early and waits."
 		)
-		-- Paths: pick one spline or several and the cars go on them. One path: every car drives it. Several: the
-		-- cars are shuffled and dealt out in turn, so each path gets a random, even share.
+		-- Paths: the list shows each path's length and its cars. Detect fills it with splines named PATH.
+		-- One path: every car drives it. Several: the cars are shuffled and dealt out in turn (an even share each).
 		group "Paths"
 		(
 			listbox lbPaths height:4 width:488
-			button btnPathAdd "Add selected" width:158 height:26 across:3 \
+			button btnPathAdd "+" width:76 height:24 across:6 offset:[0,2] \
 				tooltip:"Adds the splines selected in the viewport to the list."
-			button btnPathDel "Remove" width:158 height:26 \
+			button btnPathDel "-" width:76 height:24 offset:[0,2] \
 				tooltip:"Takes the highlighted path off the list (the spline stays in the scene)."
-			button btnPathFind "Find PATH splines" width:158 height:26 \
-				tooltip:"Lists every spline with PATH in its name (PATH1, PATH_2, CAR PATH...). Auto detect cars does this too."
-			button btnPaths "Put cars on listed paths" width:240 height:26 across:2 \
-				tooltip:"One path: every car drives it. Several: cars are spread over them at random, evenly. With splines selected and none listed, the selection is used."
-			button btnStarts "Random start points" width:240 height:26 \
+			button btnPathFind "Find" width:76 height:24 offset:[0,2] \
+				tooltip:"Lists every spline with PATH in its name (PATH1, PATH_2, CAR PATH...). Detect does this too."
+			button btnPaths "Place cars" width:76 height:24 offset:[0,2] \
+				tooltip:"Puts the cars on the listed paths. One path: every car drives it. Several: cars are spread over them at random, evenly. With splines selected and none listed, the selection is used."
+			button btnStarts "Random starts" width:76 height:24 offset:[0,2] \
 				tooltip:"Gives the picked cars (or all cars) a random start point along the path they have now, without changing paths. Built rigs move at once."
+			button btnSpread "Shuffle" width:76 height:24 offset:[0,2] \
+				tooltip:"Deals the cars out over the listed paths again, in a new random order."
 			checkbox cbSpreadBuilt "Built rigs too" checked:true across:3 offset:[0,4] \
-				tooltip:"Also moves cars that are already rigged to their new path (each rig is rebuilt, settings and keys kept)."
-			checkbox cbSpreadGap "With random starts" checked:true offset:[0,4] \
-				tooltip:"Putting cars on paths also gives each car a random start point along its path."
-			button btnSpread "Shuffle again" width:158 height:26 \
-				tooltip:"Deals the cars out over the picked paths again, in a new random order."
+				tooltip:"Place cars and Shuffle also move cars that are already rigged (each rig is rebuilt, settings and keys kept)."
+			checkbox cbSpreadGap "Random starts" checked:true offset:[0,4] \
+				tooltip:"Place cars also gives each car a random start point along its path."
+			label lblPathsGap "" offset:[0,4]
 		)
-		group "Mode"
+		-- Ground for every car built from here: the meshes the tyres ride on (Include) or the ones to ignore (Exclude).
+		group "Ground"
 		(
-			radiobuttons rbMode labels:#("Simple (spline only)", "Body (BOTTOM)", "Per wheel (4 wheels)") columns:3 align:#left default:2
-		)
-		group "Ground (all cars)"
-		(
-			radiobuttons rbGround labels:#("Include list", "Exclude list") columns:2 align:#left across:2
-			spinner spRay "Ray start above spline" range:[0, 1e6, 200] type:#worldunits fieldwidth:60 align:#right
+			radiobuttons rbGround labels:#("Include", "Exclude") columns:2 align:#left across:2 offset:[0,2]
+			spinner spRay "Ray start" range:[0, 1e6, 200] type:#worldunits fieldwidth:60 align:#right \
+				tooltip:"How far above the spline the ground rays start. Raise it if the road sits above the spline."
 			listbox lbGround height:3 width:488 offset:[0,4]
-			button btnGroundAdd "Add selected" width:158 height:26 across:3
-			button btnGroundDel "Remove" width:158 height:26
-			button btnGroundClear "Clear" width:158 height:26
+			button btnGroundAdd "+" width:76 height:24 across:6 offset:[0,2] tooltip:"Adds the objects selected in the viewport."
+			button btnGroundDel "-" width:76 height:24 offset:[0,2] tooltip:"Takes the highlighted object off the list."
+			button btnGroundClear "Clear" width:76 height:24 offset:[0,2] tooltip:"Empties the list."
+			label lblGroundGap1 ""
+			label lblGroundGap2 ""
+			label lblGroundGap3 ""
 		)
-		group "Options (all cars)"
+		group "Options"
 		(
-			dropdownlist ddCentre "Wheel centre" items:#("Pivot point", "Tyre centre") width:240 across:2
-			dropdownlist ddFwd "Car front faces (world)" items:#("+X", "-X", "+Y", "-Y") width:240
-			spinner spAhead "Look ahead" range:[0, 1e6, 100] type:#worldunits fieldwidth:56 across:3 offset:[0,6]
-			spinner spSteer "Max steer (deg)" range:[0, 89, 35] fieldwidth:44 offset:[0,6]
-			spinner spBank "Bank (deg per g)" range:[-500, 500, 70] fieldwidth:44 offset:[0,6]
+			dropdownlist ddCentre "Wheel centre" items:#("Pivot point", "Tyre centre") width:240 across:2 \
+				tooltip:"Where each wheel turns: its pivot, or the middle of the tyre."
+			dropdownlist ddFwd "Car front faces" items:#("+X", "-X", "+Y", "-Y") width:240 \
+				tooltip:"The world direction the car's nose points. With four wheels found, the wheels decide."
+			spinner spAhead "Look ahead" range:[0, 1e6, 100] type:#worldunits fieldwidth:56 across:3 offset:[0,6] \
+				tooltip:"How far ahead along the spline the car aims. More is smoother, less follows bends tighter."
+			spinner spSteer "Max steer" range:[0, 89, 35] fieldwidth:44 offset:[0,6] tooltip:"Most the front wheels turn, in degrees."
+			spinner spBank "Bank" range:[-500, 500, 70] fieldwidth:44 offset:[0,6] tooltip:"Body lean in turns, degrees per g."
 		)
-		checkbox cbRigLayer "Own layer for each rig and its car" checked:true across:2 offset:[0,4]
-		-- Advanced: Build, Refresh and Remove act on every car instead of the selected one.
-		checkbox cbAllCars "All cars (advanced)" offset:[0,4] \
-			tooltip:"Build, Refresh and Remove act on every car in the list or rig in the scene, not just the selected one."
-		-- Build is the main action: full width and tallest. The rest sit under it, smaller.
-		button btnBuild "Build selected car" width:500 height:40 offset:[0,4]
-		button btnRefresh "Refresh selected rig" width:246 height:26 across:2 offset:[0,2]
-		button btnRemove "Remove selected rig" width:246 height:26 offset:[0,2]
-		-- Viewport: proxies stand in for the cars (a car shape and cylinder wheels; renders use the real car), and
-		-- Fast preview drops every rig's Collision detail to 4 rays per tyre. Untick Fast preview for final renders.
-		group "Viewport (all rigs)"
+		-- The build strip: mode, Build (the main action, tallest), Refresh and Remove, then rig and viewport ticks.
+		-- All cars (advanced) makes the three buttons act on every car or rig. Proxies stand in for the cars in the
+		-- viewports (renders use the real car); Fast preview drops every rig's Collision detail to 4.
+		group "Build"
 		(
-			checkbox cbProxy "Show proxies (renders use the real car)" checked:false across:2 \
-				tooltip:"Every rig shows a simple car shape with cylinder wheels instead of the real car. Each rig can choose for itself on its Car Rig modifier (display panel)."
-			checkbox cbFast "Fast preview (low tyre detail)" \
+			radiobuttons rbMode labels:#("Simple", "Body", "Per wheel") columns:3 align:#left default:2 across:2 offset:[0,2]
+			checkbox cbAllCars "All cars" align:#right offset:[0,2] \
+				tooltip:"Advanced: Build, Refresh and Remove act on every car in the list or rig in the scene, not just the selected one."
+			button btnBuild "Build" width:158 height:36 across:3 offset:[0,4] align:#left \
+				tooltip:"Builds the selected car (Simple: rides the spline; Body: one BOTTOM on the ground; Per wheel: each wheel on the ground)."
+			button btnRefresh "Refresh" width:158 height:36 offset:[0,4] align:#center \
+				tooltip:"Rebuilds the selected rig with the current tool, keeping its settings, keys and mode."
+			button btnRemove "Remove" width:158 height:36 offset:[0,4] align:#right \
+				tooltip:"Deletes the selected rig and puts the car back where it was."
+			checkbox cbRigLayer "Own layers" checked:true across:3 offset:[0,4] tooltip:"Each rig and its car go on a layer of their own."
+			checkbox cbProxy "Proxies" checked:false offset:[0,4] \
+				tooltip:"Every rig shows a simple car shape with cylinder wheels instead of the real car (renders use the real car). Each rig can choose for itself on its Car Rig modifier (display panel)."
+			checkbox cbFast "Fast preview" offset:[0,4] \
 				tooltip:"Sets every rig's Collision detail to 4 for quicker playback and keeps the old value. Untick before rendering or baking."
 		)
+		label lblCarFps "" align:#left width:500 offset:[0,2]
 		-- PART 7. Rig records and watchers.
 
 		-- Build stores what each rig was built from on the rig itself, so Refresh can rebuild it the same way.
@@ -2269,11 +2285,12 @@ ca.metre = units.decodeValue "1m"
 			"    number per car (BODY_2, FRONT_LEFT_2, CAR_PATH_2).\n\n" + \
 			"2. Put each wheel's pivot in its centre:\n" + \
 			"    Hierarchy > Affect Pivot Only > Center to Object.\n\n" + \
-			"3. Press Auto detect cars. Every car not rigged yet is listed with its parts. Fix a part\n" + \
-			"    by dragging it onto another (they swap) or select it and Pick from scene.\n" + \
-			"    A car with no BODY name: select it and press Add selection as a car.\n\n" + \
+			"3. Press Detect. Every car not rigged yet is listed with its parts (and PATH splines\n" + \
+			"    go in the Paths list). Fix a part\n" + \
+			"    by dragging it onto another (they swap) or select it and Pick part.\n" + \
+			"    A car with no BODY name: select it and press Add selected.\n\n" + \
 			"4. Pick a mode. Per wheel follows kerbs and bumps best (cars without 4 wheels use Body).\n\n" + \
-			"5. Press Build selected car (tick All cars to build every car). No spline? A straight 30 m one is made.\n" + \
+			"5. Press Build (tick All cars to build every car). No spline? A straight 30 m one is made.\n" + \
 			"    No BOTTOM? It is made under the car. Set the real spline later on the rig.\n\n" + \
 			"6. Select the rig rectangle. Its Car Rig modifier has the settings:\n" + \
 			"    drive and speed: Progress, Path smoothing %, Set run from speed\n" + \
@@ -2287,11 +2304,11 @@ ca.metre = units.decodeValue "1m"
 			"8. Cameras: Add camera puts one behind the car. Move it anywhere; it rides with the car.\n\n" + \
 			"9. For smooth playback, press Bake a copy of the selected rig.\n" + \
 			"    The copy gets its own layer and the rig is hidden. Esc cancels.\n\n" + \
-			"10. To take the rig off, select it and press Remove selected rig. The car goes back\n" + \
+			"10. To take the rig off, select it and press Remove. The car goes back\n" + \
 			"    to where it was before the rig; cameras stay.\n\n" + \
 			"11. Each car has a colour (its swatch in the list), and its rig is drawn in it. Change it\n" + \
-			"    with Rig colour. Render masks panel: MultiMatte with one ID for all cars or one per car;\n" + \
-			"    change one car's ID with Matte ID. Reopening a scene lists its rigs again.\n\n" + \
+			"    with the colour box under Selected car. Render masks panel: MultiMatte with one ID for all cars or one per car;\n" + \
+			"    change one car's ID with ID. Reopening a scene lists its rigs again.\n\n" + \
 			"Something wrong? Press Open log and send the log.") title:("V1 Simple Car Rig " + toolVersion + " - Setup guide")
 
 		-- Every object named CAR SURFACE..., CAR SURFACE001, CAR SURFACE_02 and so on, plus everything inside them,
@@ -2692,7 +2709,7 @@ ca.metre = units.decodeValue "1m"
 			)
 
 			local err = case of (
-				(carNodes.count == 0): "This car has no body. Pick one in the list (Body), or select the car and press Add selection as a car."
+				(carNodes.count == 0): "This car has no body. Pick one in the list (Body), or select the car and press Add selected."
 				(not isValidNode bottomNode): "Create or pick the BOTTOM helper."
 				(findItem carAll bottomNode != 0): "BOTTOM must not be part of the car."
 				(isValidNode pathShape and inRig pathShape): "The spline is linked under a rigged car. Unlink it (or pick another spline): a rig cannot drive along something that moves with a rig."
@@ -3113,7 +3130,7 @@ ca.metre = units.decodeValue "1m"
 			spCarSpeed.enabled = has
 			ddCarUnit.enabled = has
 			spCarFrames.enabled = has
-			lblCarFps.text = "at " + frameRate as string + " fps (scene)"
+			lblCarFps.text = "Scene: " + (units.SystemType as string) + ", " + frameRate as string + " fps, frames " + (animationRange.start.frame as integer) as string + "-" + (animationRange.end.frame as integer) as string + "   (Frames in Selected car use this rate)"
 			if has do (
 				cpCar.color = carList[p[1]][4]
 				spMatte.value = carList[p[1]][5]
@@ -3222,7 +3239,7 @@ ca.metre = units.decodeValue "1m"
 			-- Flat on purpose (early return, loop variables never declared): see randomStarts.
 			local r, ids = #(), pool = #(), pick, how, lo = amin firstID lastID, hi = amax firstID lastID
 			if carList.count == 0 do (
-				say "No cars in the list. Press Auto detect cars, or open a scene with rigs." title:"Car Rig"
+				say "No cars in the list. Press Detect, or open a scene with rigs." title:"Car Rig"
 				return undefined
 			)
 			for ci = 1 to carList.count do (
@@ -3369,7 +3386,7 @@ ca.metre = units.decodeValue "1m"
 			addPaths (findPathSplines())
 			logLine ("Paths listed: " + names pathList)
 			logLine ("Auto detect took " + (timeStamp() - t0) as string + " ms for " + carList.count as string + " cars")
-			if bodies.count == 0 do say "No cars found. Name each car's body BODY (RED_BODY, BODY_2... for several cars), or select a car and press Add selection as a car. Cars already rigged are skipped." title:"Car Rig"
+			if bodies.count == 0 do say "No cars found. Name each car's body BODY (RED_BODY, BODY_2... for several cars), or select a car and press Add selected. Cars already rigged are skipped." title:"Car Rig"
 		)
 		-- The selection is one car: wheels inside it are found by name, the rest picked in the list.
 		on btnCar pressed do (
@@ -3531,7 +3548,7 @@ ca.metre = units.decodeValue "1m"
 		)
 		fn buildAll = (
 			local todo = for c = 1 to carList.count where not isBuilt c and isValidNode carList[c][1][1] collect c
-			if todo.count == 0 then say (if carList.count == 0 then "Press Auto detect cars first." else "Nothing left to build.") title:"Car Rig"
+			if todo.count == 0 then say (if carList.count == 0 then "Press Detect first." else "Nothing left to build.") title:"Car Rig"
 			else (
 				builtNow = #()
 				for c in todo do buildCar c
@@ -3541,14 +3558,14 @@ ca.metre = units.decodeValue "1m"
 			)
 		)
 		on cbAllCars changed st do (
-			btnBuild.text = if st then "Build all cars" else "Build selected car"
-			btnRefresh.text = if st then "Refresh all rigs" else "Refresh selected rig"
-			btnRemove.text = if st then "Remove all rigs" else "Remove selected rig"
+			btnBuild.text = if st then "Build all" else "Build"
+			btnRefresh.text = if st then "Refresh all" else "Refresh"
+			btnRemove.text = if st then "Remove all" else "Remove"
 		)
 		on btnBuild pressed do (
 			local cs = chosenCars(), msg
 			if cbAllCars.checked then buildAll()
-			else if cs.count == 0 then say (if carList.count == 0 then "Press Auto detect cars first." else "Select a car (or any of its parts) in the list.") title:"Car Rig"
+			else if cs.count == 0 then say (if carList.count == 0 then "Press Detect first." else "Select a car (or any of its parts) in the list.") title:"Car Rig"
 			else (
 				builtNow = #()
 				for c in cs do buildCar c
@@ -3905,7 +3922,7 @@ ca.metre = units.decodeValue "1m"
 				msg += ":"
 				for pk = 1 to pathList.count do msg += "\n  " + pathList[pk].name + ": " + tally[pk] as string
 				if r != undefined and r[3].count > 0 do
-					msg += "\n\nThese rigs are too old for start points; press Refresh selected rig on them, then Random start points:\n" + listText r[3]
+					msg += "\n\nThese rigs are too old for start points; press Refresh on them, then Random start points:\n" + listText r[3]
 			)
 			say msg title:"Car Rig"
 		)
@@ -3916,13 +3933,13 @@ ca.metre = units.decodeValue "1m"
 				cs = #()
 				for ci = 1 to carList.count do append cs ci
 			)
-			if cs.count == 0 then say "No cars in the list. Press Auto detect cars, or open a scene with rigs." title:"Car Rig"
+			if cs.count == 0 then say "No cars in the list. Press Detect, or open a scene with rigs." title:"Car Rig"
 			else (
 				undo "Random start points" on (r = randomStarts cs)
 				syncScene()
 				say (r[1] as string + " car(s) given a random start point. Built rigs move now; the rest when built." + \
 					(if r[2] > 0 then ("\n" + r[2] as string + " car(s) have no spline yet: give them one first (Paths, or their Spline part).") else "") + \
-					(if r[3].count > 0 then ("\n\nThese rigs are too old for start points; press Refresh selected rig on them, then try again:\n" + listText r[3]) else "")) title:"Car Rig"
+					(if r[3].count > 0 then ("\n\nThese rigs are too old for start points; press Refresh on them, then try again:\n" + listText r[3]) else "")) title:"Car Rig"
 			)
 		)
 		on btnPaths pressed do (
@@ -4043,7 +4060,7 @@ ca.metre = units.decodeValue "1m"
 				if findString ((try (r.transform.controller.script) catch ("")) as string) "sideOf" == undefined then append old r.name
 				else if ca != undefined do with animate animButtonState (at time currentTime (setProperty ca prop v))
 			)
-			if old.count > 0 do messageBox ("Press Refresh selected rig first (built with an older version):\n" + MaxCarRig_UI.listText old) title:"Car Rig"
+			if old.count > 0 do messageBox ("Press Refresh first (built with an older version):\n" + MaxCarRig_UI.listText old) title:"Car Rig"
 		)
 		on spOffSide changed v do offsetRigs #offSide v
 		on spOffFwd changed v do offsetRigs #offFwd v
@@ -4856,7 +4873,7 @@ ca.metre = units.decodeValue "1m"
 			AddSubRollout MaxCarRig_Main.srRight MaxCarRig_About rolledUp:true
 			MaxCarRig_Main.title = "V1 Simple Car Rig " + MaxCarRig_UI.toolVersion
 		) else (
-			MaxCarRig_Floater = newRolloutFloater "V1 Simple Car Rig 0.27.0" 572 h
+			MaxCarRig_Floater = newRolloutFloater "V1 Simple Car Rig 0.28.0" 572 h
 			addRollout MaxCarRig_Brand MaxCarRig_Floater border:false
 			addRollout MaxCarRig_UI MaxCarRig_Floater
 			addRollout MaxCarRig_Change MaxCarRig_Floater rolledUp:true
@@ -4883,7 +4900,7 @@ ca.metre = units.decodeValue "1m"
 		if broken.count > 0 do (
 			select broken
 			messageBox (broken.count as string + " rig(s) can't be read (half-built by an earlier failed build, or very old):" + brokenMsg + \
-				"\n\nThey are selected now. Press Remove selected rig, then Auto detect cars, tick All cars and Build.") title:"Car Rig"
+				"\n\nThey are selected now. Press Remove, then Detect, tick All cars and Build.") title:"Car Rig"
 		)
 	)
 )

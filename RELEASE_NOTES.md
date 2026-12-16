@@ -1,4 +1,14 @@
-# V1 Simple Car Rig 0.27.0
+# V1 Simple Car Rig 0.28.0
+
+0.27.0 only went out as test builds (fix1 to fix15). Everything in them is in this release.
+
+## Cars panel layout
+- Short labels with the help text in tooltips (hover a control to read it).
+- Small buttons in one row under each list: Cars (Pick part, Clear part, Remove car, BOTTOM Pick and Make), Paths (+, -, Find, Place cars, Random starts, Shuffle) and Ground (+, -, Clear).
+- Detect and Add selected sit at the top of the Cars box; Guide is a small button at the top.
+- Selected car: colour, ID, speed, unit and frames on one line.
+- Build strip at the bottom: mode (Simple, Body, Per wheel), All cars, then Build, Refresh and Remove, then Own layers, Proxies and Fast preview. The scene's units, frame rate and frame range show under it.
+- Button names are shorter: Detect, Add selected, Build, Refresh, Remove (Build all, Refresh all, Remove all with All cars ticked).
 
 ## New
 - Car colours: every car in the Cars list gets its own colour, shown as a square before its name, and its rig (rectangle, BOTTOM, aim, wheel helpers, tyre outlines, camera mounts) is drawn in it. Rig colour changes it for the selected car. Refresh keeps it.
@@ -14,12 +24,11 @@
 - Matte ID in the Cars panel changes one car's ID afterwards; the MultiMatte elements follow.
 
 ## Changed
-- About shows the full version and test build (v0.27.0 (fix15)); the log's Opened tool line has it too.
+- About shows the full version and build; the log's Opened tool line has it too.
 - New rigs show the car mesh in viewports; proxies are off by default (tick Show proxies or pick Proxy on the rig for faster playback).
 - Wide screens (1300 px and up): the tool opens in two columns, Cars on the left and Edit rig, Render masks, Bake, Testing and About on the right, each scrolling on its own. The Cars list is shorter (about 7 rows).
 - Fixed: Progress could dip between keys (smooth tangents overshoot), so the car rolled back for a few frames. Every Progress key the tool writes is linear, Refresh makes old keys linear and drops any that go backwards, and Set run from speed keeps only the first and last key. The self-test checks every frame of every rig.
 - Auto detect cars keeps built cars in the list instead of clearing it.
-- Cars panel tidied: a Selected cars box (colour, Matte ID, speed), Paths and Viewport boxes.
 - Fixed: the Car Rig modifier's Ground list was always empty.
 - Rig colours are kept on the rig and drawn again whenever the list is read, so they can't drift.
 - Shorter panel names: Cars, Edit rig, Render masks, Bake, Testing, About. The V1 strip sits above them and can't be folded away.
@@ -29,7 +38,7 @@
 - Self-test: with no CAR SURFACE names, it finds the ground under the cars' paths and builds Per wheel; Remove rig check only counts the removed rigs' helpers; matte ID shows none until set.
 - Fixed: the self-test stopped at once on Max 2026 ("Unknown property: tagOf in Scene"); its counts no longer sit inside larger expressions.
 - Self-test (Testing panel): runs every feature on a test scene or your own scene (held and put back), logs PASS, WARN or FAIL per step, timings, and tyre-to-ground gaps.
-- Layout tidied: one button size scale, even spacing. Build all cars and Bake all rigs are now an All cars / All rigs tick box beside the single buttons.
+- Build all cars and Bake all rigs are now an All cars / All rigs tick box beside the single buttons.
 - A car set to Per wheel but built in Body mode (no ground or fewer than four wheels) now says so in the Cars list and the log.
 - Fixed: "Bad free thunk local member index" from Put cars on paths (3ds Max 2026). Every loop in the tool that reused a local's name now has its own name, including Bake and Speed test.
 
