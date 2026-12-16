@@ -9,9 +9,11 @@
 - Pick several cars in the list (Ctrl+click, Shift+click): Remove car, Build selected car, Rig colour and Matte ID act on all of them, and their rigs are selected for Edit rig.
 - Playback speed: car-shaped viewport proxies (body and cylinder wheels, never render; the real car is hidden in viewports and shown for renders), switchable per rig on the modifier's new display panel (Proxy or Car mesh, plus Show rig helpers); Fast preview (Collision detail 4 on every rig, old value kept, also applied to rigs built while it is on).
 - Speed before rigging: set km/h or mph for the selected or picked cars; used at build (like Set run from speed), applied at once to built cars.
+- Run frames and frame rate: set a speed (km/h, mph or now m/s) and how many frames the run lasts, e.g. 15 m/s over 700 frames, on the rig (with a frame rate: Scene, 24, 25, 30, 50, 60) or in the Cars panel. The rig shows how far that is against the spline; short of it the car stops part way, past the end it arrives early and waits.
 - Matte ID in the Cars panel changes one car's ID afterwards; the MultiMatte elements follow.
 
 ## Changed
+- Fixed: Progress could dip between keys (smooth tangents overshoot), so the car rolled back for a few frames. Every Progress key the tool writes is linear, Refresh makes old keys linear and drops any that go backwards, and Set run from speed keeps only the first and last key. The self-test checks every frame of every rig.
 - Auto detect cars keeps built cars in the list instead of clearing it.
 - Cars panel tidied: a Selected cars box (colour, Matte ID, speed), Paths and Viewport boxes.
 - Fixed: the Car Rig modifier's Ground list was always empty.

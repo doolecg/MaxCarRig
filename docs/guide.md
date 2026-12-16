@@ -76,7 +76,8 @@ A short version of this guide in a pop-up.
 - Matte ID: the selected car's Object ID, for render masks (see MultiMatte below). 0 means none.
 - Several cars at once: Ctrl+click cars in the list to pick or drop them, Shift+click to pick a run. Remove car, Build selected car, Rig colour and Matte ID then act on all of them. Picking several rigged cars also selects their rigs in the scene, so Edit rig's offsets and New spline change them together.
 - Viewport (all rigs): Show proxies (on by default) shows each rig as a simple car shape with cylinder wheels in the car's colour instead of the real car; renders use the real car (two callbacks saved in the scene show it again while rendering). Each rig can choose for itself on its Car Rig modifier's display panel (Viewports show: Proxy or Car mesh). Turn proxies off before a Vantage live link or .vrscene export, which may not run those callbacks. Fast preview sets every rig's Collision detail to 4 for quicker playback and keeps the old value; untick it before rendering or baking. For the smoothest playback, bake (section 9).
-- Speed: set a speed (km/h or mph) for the selected or picked cars before building; the car is built to drive its spline at that speed, like Set run from speed on the rig. On a built car the rig changes at once. 0 keeps the default (the whole spline over the timeline).
+- Speed: set a speed (km/h, mph or m/s) for the selected or picked cars before building; the car is built to drive its spline at that speed, like Set run from speed on the rig. On a built car the rig changes at once. 0 keeps the default (the whole spline over the timeline).
+- Run frames: how long the run lasts at that speed, at the scene's frame rate. 0 drives to the end of the spline. Short of the spline, the car stops part way; past its end, it arrives early and waits.
 - Paths: select one or more splines in the viewport and press Use selected splines. Put cars on paths then gives every car in the list a path: with one path they all drive it; with several, the cars are shuffled and dealt out in turn, so each path gets a random, even share. Cars already rigged only move when Built rigs too is ticked (each is rebuilt on its new path, settings and keys kept). With random start points ticked, each car starts at a random point in the first 70% of its path, and cars sharing a path never start on top of each other (each gets its own stretch). The start point is the rig's Forward offset, so you can change it later in Edit rig. Built rigs too is on by default. To shuffle start points without changing paths, pick cars (or none for all) and press Random start points.
 - Rigs already in the scene are listed when the tool opens and when you open another scene, with their colour, ID and parts, so a scene you come back to shows what is what. Rigs built before 0.27 get a colour the first time they are listed.
 
@@ -181,9 +182,10 @@ The chosen preset stays showing. You can change any value after.
 - Path smoothing %: takes a smoother line through bends, cutting them a little like a real driver. 0 follows the spline exactly.
 - Offset Side, Forward, Height: the same offsets as in the tool's Edit rig panel. All keyable.
 - Ease in / out, Start frames, Stop frames: the car pulls away from rest and brakes to a stop, still leaving and arriving on your Progress keys.
-- Speed now: the car's speed at the current frame, in km/h and mph.
+- Speed now: the car's speed at the current frame, in km/h, mph and m/s.
 - Measure speed: finds the top speed over the run.
-- Cruise speed, Unit, Set run from speed: re-times the Progress keys so the car cruises at that speed.
+- Cruise speed, Unit (km/h, mph, m/s), Run frames, Frame rate, Set run from speed: sets the Progress keys so the car cruises at that speed. Run frames 0 drives to the end of the spline. With Run frames set (say 15 m/s over 700 frames), the two lines under the button say how far that is against the spline: short of it, the car stops part way (and slows to a stop with Ease on); past its end, the car reaches the end early and waits until the last frame. Frame rate Scene keeps the scene's rate; 24, 25, 30, 50 or 60 sets the scene to it after asking (other animation keeps its timing in seconds).
+- The Progress keys are always linear, so the car never rolls back between keys. Set run from speed leaves just the first and last key.
 - Keep speed if spline changes: when you edit the spline, the Progress keys are stretched so the speed stays the same. Editing the Progress keys by hand turns this off, and the status bar tells you.
 
 ### Bank and dive
@@ -235,7 +237,8 @@ With these on, the car can arrive later than your last Progress key.
 
 - Move the last Progress key to make the whole run faster or slower.
 - Add keys in between to speed up or slow down part of the run.
-- Or type a speed into Cruise speed and press Set run from speed. Only the last Progress key moves.
+- Or type a speed into Cruise speed (and Run frames if the run has a set length) and press Set run from speed. The keys in between go, the last key moves.
+- Keys you add are made linear on Refresh, so Progress never goes down. Smooth keys overshoot and made the car roll back for a few frames.
 
 ## 8. Building without a spline or ground
 

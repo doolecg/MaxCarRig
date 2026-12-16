@@ -213,7 +213,7 @@ buttonText:"SCR"
 	fn planTable sp ca =
 	(
 		local tab, c, key, e, plan, i, n, pts, lens, tans, kap, cap, a, b, d, len, t0, t1, f, s, v, vCruise
-		local qPrev, q, aAcc, aStop, aLat, aBrake, vC, lo, hi, mid, capS, pos, guard, bumps, vb, sb, j, capW, w
+		local qPrev, q, aAcc, aStop, aLat, aBrake, vC, lo, hi, mid, capS, pos, guard, bumps, vb, sb, j, capW, w, sEnd
 		tab = splineTable sp
 		c = try (getPropertyController ca #progress) catch (undefined)
 		key = (if c == undefined then #() else (for k in c.keys collect #(k.time, k.value))) as string
@@ -239,7 +239,7 @@ buttonText:"SCR"
 				append kap (if d < 0.0001 or (length a) < 0.0001 or (length b) < 0.0001 then 0.0 else (acos (amax (-1.0) (amin 1.0 (dot (normalize a) (normalize b))))) * pi / 180.0 / d)
 			)
 			-- speeds in scene units per frame
-			vC = (if ca.speedUnit == 2 then ca.cornerSpeed / 2.23694 else ca.cornerSpeed / 3.6) * ca.metre / frameRate
+			vC = (if ca.speedUnit == 2 then ca.cornerSpeed / 2.23694 else if ca.speedUnit == 3 then ca.cornerSpeed else ca.cornerSpeed / 3.6) * ca.metre / frameRate
 			aLat = vC * vC / (amax 0.001 ca.cornerRadius)
 			aBrake = ca.brakeG * 9.81 * ca.metre / (frameRate * frameRate)
 			cap = for i = 1 to n collect (if not ca.cornerSlow or kap[i] < 0.0000001 then 1e12 else sqrt (aLat / kap[i]))
@@ -284,7 +284,9 @@ buttonText:"SCR"
 			s = 0.0
 			v = 0.0
 			guard = 0
-			while s < len and guard < 200000 do
+			-- A run set to stop part way (its last Progress key under 100%) plans to that point, not the spline's end.
+			sEnd = if c != undefined and c.keys.count >= 2 then len * (amax 0.0 (amin 1.0 (c.keys[c.keys.count].value / 100.0))) else len
+			while s < sEnd and guard < 200000 do
 			(
 				-- the limit for the bend where the car is now (reverse drives the spline from its far end)
 				pos = if ca.reverse then len - s else s
@@ -296,9 +298,9 @@ buttonText:"SCR"
 					if lens[mid] <= pos then lo = mid else hi = mid
 				)
 				capS = amin cap[lo] cap[hi]
-				v = amin (amin (v + aAcc) vCruise) (amin capS (sqrt (2.0 * aStop * (amax 0.0 (len - s)))))
+				v = amin (amin (v + aAcc) vCruise) (amin capS (sqrt (2.0 * aStop * (amax 0.0 (sEnd - s)))))
 				v = amax v (0.0005 * vCruise)
-				s = amin len (s + v)
+				s = amin sEnd (s + v)
 				append plan[2] s
 				guard += 1
 			)
@@ -312,7 +314,7 @@ buttonText:"SCR"
 	-- (body, steering, aim, wheel spin) shifts together.
 	fn travelAt sp f ca =
 	(
-		local q, total, plan, k, i, a, fwdShift
+		local q, total, plan, k, i, a, fwdShift, c, q0, q1
 		fwdShift = try (ca.offFwd / (splineTable sp)[3]) catch (0.0)
 		fwdShift + (if ca.cornerSlow or (try (ca.kerbSlow and ca.bumpU.count > 0) catch (false)) then
 		(
@@ -323,14 +325,22 @@ buttonText:"SCR"
 			(
 				i = (floor k) as integer
 				a = k - i
-				if i + 2 > plan[2].count then 1.0 else (plan[2][i + 1] * (1.0 - a) + plan[2][i + 2] * a) / (splineTable sp)[3]
+				if i + 2 > plan[2].count then plan[2][plan[2].count] / (splineTable sp)[3] else (plan[2][i + 1] * (1.0 - a) + plan[2][i + 2] * a) / (splineTable sp)[3]
 			)
 		)
 		else
 		(
 			q = progAt ca f
 			total = progFrames ca
-			if ca.easeOn and total > 0.0 do q = rampQ q (ca.easeStart / total) (ca.easeStop / total)
+			-- The ease works on the run between the first and last Progress keys, so a run that stops part way
+			-- along the spline slows to a stop there too.
+			if ca.easeOn and total > 0.0 do
+			(
+				c = try (getPropertyController ca #progress) catch (undefined)
+				q0 = if c != undefined and c.keys.count >= 2 then c.keys[1].value / 100.0 else 0.0
+				q1 = if c != undefined and c.keys.count >= 2 then c.keys[c.keys.count].value / 100.0 else 1.0
+				if q1 - q0 > 0.000001 do q = q0 + (q1 - q0) * (rampQ ((q - q0) / (q1 - q0)) (ca.easeStart / total) (ca.easeStop / total))
+			)
 			q
 		))
 	)
@@ -894,6 +904,9 @@ buttonText:"SCR"
 				speedSet type:#float ui:spSpeedSet default:30.0
 				speedUnit type:#integer ui:ddUnit default:2
 				speedLocked type:#boolean ui:cbKeepSpeed default:false
+				-- Set run from speed: frames for the run (0 = until the spline ends) and the frame rate (1 = the scene's).
+				runFrames type:#integer ui:spRunFrames default:0
+				fpsPick type:#integer ui:ddFps default:1
 				-- Set at build: one metre in scene units, and the spline, for the speed tools.
 				metre type:#float default:1000.0
 				pathHandle type:#integer default:0
@@ -1012,7 +1025,7 @@ buttonText:"SCR"
 						if c[7] > 0.0 do
 						(
 							this.cornerSlow = true
-							this.cornerSpeed = if this.speedUnit == 2 then c[7] else c[7] * 1.60934
+							this.cornerSpeed = if this.speedUnit == 2 then c[7] else if this.speedUnit == 3 then c[7] * 0.44704 else c[7] * 1.60934
 						)
 					)
 				)
@@ -1097,7 +1110,7 @@ buttonText:"SCR"
 				fn speedAt n t =
 				(
 					local mps = (distance (at time (t + 1) n.transform).row4 (at time (t - 1) n.transform).row4) / 2.0 * frameRate / (amax 0.0001 this.metre)
-					#(mps * 3.6, mps * 2.23694)
+					#(mps * 3.6, mps * 2.23694, mps)
 				)
 				fn showSpeed =
 				(
@@ -1105,7 +1118,7 @@ buttonText:"SCR"
 					if n != undefined and readSpeed != undefined do
 					(
 						v = speedAt n sliderTime
-						readSpeed.text = "Speed now: " + (formattedPrint v[1] format:".0f") + " km/h  (" + (formattedPrint v[2] format:".0f") + " mph)"
+						readSpeed.text = "Now: " + (formattedPrint v[1] format:".0f") + " km/h, " + (formattedPrint v[2] format:".0f") + " mph, " + (formattedPrint v[3] format:".1f") + " m/s"
 					)
 				)
 				spinner spProgress "Progress %" range:[-1e6, 1e6, 0] fieldwidth:64
@@ -1129,9 +1142,15 @@ buttonText:"SCR"
 					label lblSpeed "Speed now: -" align:#left
 					button btnTop "Measure speed" width:140
 					label lblTop "" align:#left
-					spinner spSpeedSet "Cruise speed" range:[1, 1000, 30] fieldwidth:64
-					dropdownlist ddUnit "Unit" items:#("km/h", "mph") width:70 align:#right
+					spinner spSpeedSet "Cruise speed" range:[0.1, 1000, 30] fieldwidth:64
+					dropdownlist ddUnit "Unit" items:#("km/h", "mph", "m/s") width:70 align:#right
+					spinner spRunFrames "Run frames" type:#integer range:[0, 1000000, 0] fieldwidth:64 \
+						tooltip:"How many frames the run lasts. 0 = until the car reaches the end of the spline."
+					dropdownlist ddFps "Frame rate" items:#("Scene", "24 fps", "25 fps", "30 fps", "50 fps", "60 fps") width:70 align:#right \
+						tooltip:"Scene keeps the scene's rate. Any other sets the scene to it (asks first)."
 					button btnSetSpeed "Set run from speed" width:140
+					label lblRun1 "" align:#left width:150
+					label lblRun2 "" align:#left width:150
 					checkbox cbKeepSpeed "Keep speed if spline changes"
 				)
 				on rDrive open do readSpeed = lblSpeed
@@ -1150,53 +1169,20 @@ buttonText:"SCR"
 							v = speedAt n t
 							if v[1] > best[1] do best = v
 						)
-						lblTop.text = "Top: " + (formattedPrint best[1] format:".0f") + " km/h  (" + (formattedPrint best[2] format:".0f") + " mph)"
+						lblTop.text = "Top: " + (formattedPrint best[1] format:".0f") + " km/h, " + (formattedPrint best[2] format:".0f") + " mph, " + (formattedPrint best[3] format:".1f") + " m/s"
 					)
 				)
+				-- The work is done by the Car Rig tool (MaxCarRig_setRun), so the panel and the tool's Cars list agree.
 				on btnSetSpeed pressed do
 				(
-					local sp, len, mps, frames, c, t0, v0, n, k, i
-					sp = maxOps.getNodeByHandle this.pathHandle
-					if not isValidNode sp then messageBox "The rig's spline is missing. Build the rig again." title:"Car Rig"
+					local r
+					global MaxCarRig_setRun
+					if MaxCarRig_setRun == undefined then messageBox "Open the Car Rig tool once (the SCR button), then press Set run from speed." title:"Car Rig"
 					else
 					(
-						c = getPropertyController this "progress"
-						n = if c == undefined then 0 else c.keys.count
-						t0 = if n >= 2 then c.keys[1].time else 0f
-						v0 = if n >= 2 then c.keys[1].value else 0.0
-						-- Only the part of the spline still to drive counts when the first key is not at 0%.
-						len = (curveLength sp 1) / (amax 0.0001 this.metre) * (100.0 - v0) / 100.0
-						mps = if this.speedUnit == 2 then this.speedSet / 2.23694 else this.speedSet / 3.6
-						-- Cruise time, plus half of each ease (speeding up and slowing down average half speed).
-						frames = len / (amax 0.01 mps) * frameRate + (if this.easeOn then (this.easeStart + this.easeStop) / 2.0 else 0.0)
-						undo "Set run from speed" on
-						(
-							if n >= 2 then
-							(
-								-- keys between the first and last that would land on or after the new end are dropped
-								for i = n - 1 to 2 by -1 where c.keys[i].time >= t0 + frames as time do deleteKey c i
-								k = c.keys[c.keys.count]
-								k.time = t0 + frames as time
-								k.value = 100.0
-								k.inTangentType = #linear
-								k.outTangentType = #linear
-							)
-							else
-							(
-								if c != undefined do deleteKeys c #allKeys
-								with animate on
-								(
-									at time t0 this.progress = 0.0
-									at time (t0 + frames as time) this.progress = 100.0
-								)
-								c = getPropertyController this "progress"
-								if c != undefined do for k in c.keys do (k.inTangentType = #linear; k.outTangentType = #linear)
-							)
-							if t0 + frames as time > animationRange.end do animationRange = interval (amin animationRange.start t0) (t0 + frames as time)
-							this.speedLocked = true
-							global MaxCarRig_rigCAs
-							if MaxCarRig_rigCAs != undefined do for e in MaxCarRig_rigCAs where e[1] == this do e[2] = undefined
-						)
+						undo "Set run from speed" on (r = MaxCarRig_setRun this this.speedSet this.speedUnit this.runFrames this.fpsPick)
+						lblRun1.text = r[2]
+						lblRun2.text = r[3]
 						showSpeed()
 					)
 				)
@@ -1850,7 +1836,10 @@ ca.metre = units.decodeValue "1m"
 				tooltip:"The car's Object ID (G-Buffer) for MultiMatte. 0 = none. The tool's MultiMatte elements follow."
 			spinner spCarSpeed "Speed (0 = fit timeline)" range:[0, 500, 0] fieldwidth:44 across:2 align:#left offset:[0,4] enabled:false \
 				tooltip:"Used when the car is built; a built car's rig changes at once (its last Progress key moves)."
-			dropdownlist ddCarUnit items:#("km/h", "mph") selection:2 width:70 align:#right offset:[0,2] enabled:false
+			dropdownlist ddCarUnit items:#("km/h", "mph", "m/s") selection:2 width:70 align:#right offset:[0,2] enabled:false
+			spinner spCarFrames "Run frames (0 = to the end)" type:#integer range:[0, 1000000, 0] fieldwidth:44 across:2 align:#left offset:[0,4] enabled:false \
+				tooltip:"How long the run lasts at that speed. Short of the spline: the car stops part way. Past its end: the car arrives early and waits."
+			label lblCarFps "" align:#right offset:[0,4] width:150
 		)
 		-- Paths: pick one spline or several and the cars go on them. One path: every car drives it. Several: the
 		-- cars are shuffled and dealt out in turn, so each path gets a random, even share.
@@ -2878,38 +2867,117 @@ ca.metre = units.decodeValue "1m"
 			if ca != undefined do with animate off (try (ca.offFwd = d) catch ())
 		)
 
-		-- Sets a rig's speed the way Set run from speed does on its modifier: the last Progress key moves so the car
-		-- covers the spline at that speed (eases included), the timeline grows if needed and Keep speed turns on.
-		-- unit 1 km/h, 2 mph (the modifier's Speed unit).
-		fn setRigSpeed root v unit = (
+		-- Progress must never go backwards: every key is made linear (smooth Bezier tangents overshoot between
+		-- keys, so a car could roll back for a few frames) and any key lower than one before it is dropped.
+		fn tidyProgress ca = (
+			local c, i, top, fixed = 0
+			c = try (getPropertyController ca "progress") catch (undefined)
+			if c != undefined do (
+				top = -1e9
+				i = 1
+				while i <= c.keys.count do (
+					if c.keys[i].value < top then (deleteKey c i; fixed += 1)
+					else (
+						top = c.keys[i].value
+						if c.keys[i].inTangentType != #linear or c.keys[i].outTangentType != #linear do fixed += 1
+						c.keys[i].inTangentType = #linear
+						c.keys[i].outTangentType = #linear
+						i += 1
+					)
+				)
+			)
+			fixed
+		)
+		fn unitName u = if u == 2 then "mph" else if u == 3 then "m/s" else "km/h"
+		fn metresText m = if m >= 1000.0 then (formattedPrint (m / 1000.0) format:".2f") + " km" else (formattedPrint m format:".0f") + " m"
+		-- Sets a rig's run from a speed (unit 1 km/h, 2 mph, 3 m/s), and optionally a run length in frames and a
+		-- frame rate (fpsPick 1 = the scene's, 2-6 = 24, 25, 30, 50, 60 fps; another rate than the scene's is set on
+		-- the scene after asking). Frames 0: the car drives to the end of the spline at that speed. Frames set: the
+		-- run lasts that many frames; if it covers less than the spline the last key stops short of 100% (the car
+		-- slows to a stop there with Ease on), if it would run off the end the car reaches the end and waits.
+		-- The Progress keys become: the first key as it is, one linear key at the end, nothing between.
+		-- Returns #(done, line 1, line 2) for the modifier panel; the tool's log gets the same.
+		fn runSpeed ca v unit frames fpsPick = (
 			global MaxCarRig_rigCAs
-			local ca = rigParams root, sp, c, n, t0, v0, len, mps, frames, k
-			if ca == undefined or v <= 0.0 do return false
+			local sp, c, n, t0, v0, lenM, leftM, mps, ease, needF, runF, endV, distM, fps, hold, t1, k, msg1, msg2, rigName
+			if ca == undefined or v <= 0.0 do return #(false, "No speed set.", "")
 			sp = maxOps.getNodeByHandle ca.pathHandle
+			if not isValidNode sp do return #(false, "The rig's spline is missing.", "Build the rig again.")
+			fps = #(0, 24, 25, 30, 50, 60)[amax 1 (amin 6 fpsPick)]
+			if fps > 0 and fps != frameRate do (
+				if askYes ("The scene runs at " + frameRate as string + " fps. Set it to " + fps as string + " fps?\n\nOther animation keeps its timing in seconds, so its frame numbers change.") then frameRate = fps
+				else return #(false, "Frame rate not changed.", "Pick Scene to use " + frameRate as string + " fps.")
+			)
 			c = getPropertyController ca "progress"
-			n = if c == undefined then 0 else c.keys.count
-			if not isValidNode sp or n < 2 do return false
+			if c == undefined or c.keys.count < 2 do (
+				if c != undefined do deleteKeys c #allKeys
+				with animate on (
+					at time animationRange.start ca.progress = 0.0
+					at time animationRange.end ca.progress = 100.0
+				)
+				c = getPropertyController ca "progress"
+			)
+			tidyProgress ca
+			n = c.keys.count
+			-- one steady speed: keys between the first and last go
+			for i = n - 1 to 2 by -1 do deleteKey c i
 			ca.speedSet = v
 			ca.speedUnit = unit
+			try (ca.runFrames = frames; ca.fpsPick = fpsPick) catch ()
 			t0 = c.keys[1].time
-			v0 = c.keys[1].value
-			len = (curveLength sp 1) / (amax 0.0001 ca.metre) * (100.0 - v0) / 100.0
-			mps = if unit == 2 then v / 2.23694 else v / 3.6
-			frames = len / (amax 0.01 mps) * frameRate + (if ca.easeOn then (ca.easeStart + ca.easeStop) / 2.0 else 0.0)
-			for i = n - 1 to 2 by -1 where c.keys[i].time >= t0 + frames as time do deleteKey c i
+			v0 = amax 0.0 (amin 100.0 c.keys[1].value)
+			lenM = (curveLength sp 1) / (amax 0.0001 ca.metre)
+			leftM = lenM * (100.0 - v0) / 100.0
+			mps = amax 0.01 (if unit == 2 then v / 2.23694 else if unit == 3 then v else v / 3.6)
+			-- speeding up and slowing down average half speed, so each ease costs half its frames
+			ease = if ca.easeOn then (ca.easeStart + ca.easeStop) / 2.0 else 0.0
+			needF = leftM / mps * frameRate + ease
+			hold = 0.0
+			if frames <= 0 then (
+				runF = needF
+				endV = 100.0
+				msg1 = "Drives " + metresText leftM + " in " + (needF as integer) as string + " frames"
+				msg2 = "at " + frameRate as string + " fps, to the end."
+			) else (
+				distM = mps * (amax 0.0 (frames - ease)) / frameRate
+				if distM >= leftM then (
+					runF = needF
+					endV = 100.0
+					hold = frames
+					msg1 = "Needs " + metresText distM + ", spline has " + metresText leftM + "."
+					msg2 = "Ends at frame " + ((t0.frame + needF) as integer) as string + ", waits to " + ((t0.frame + frames) as integer) as string + "."
+				) else (
+					runF = frames
+					endV = v0 + distM / (amax 0.0001 lenM) * 100.0
+					msg1 = "Drives " + metresText distM + " of " + metresText leftM + "."
+					msg2 = "Stops at " + (formattedPrint endV format:".0f") + "% on frame " + ((t0.frame + frames) as integer) as string + "."
+				)
+				if frames <= ease do msg2 = "Run shorter than the eases: it barely moves."
+			)
+			runF = amax 1.0 runF
 			k = c.keys[c.keys.count]
-			k.time = t0 + frames as time
-			k.value = 100.0
-			k.inTangentType = #linear
-			k.outTangentType = #linear
-			if t0 + frames as time > animationRange.end do animationRange = interval (amin animationRange.start t0) (t0 + frames as time)
+			k.time = t0 + runF as time
+			k.value = endV
+			tidyProgress ca
+			t1 = t0 + (amax runF hold) as time
+			if t1 > animationRange.end do animationRange = interval (amin animationRange.start t0) t1
 			ca.speedLocked = true
 			if MaxCarRig_rigCAs != undefined do for e in MaxCarRig_rigCAs where e[1] == ca do e[2] = undefined
-			logLine ("Speed " + root.name + ": " + v as string + (if unit == 2 then " mph" else " km/h") + ", " + (frames as integer) as string + " frames")
-			true
+			rigName = "rig"
+			for o in shapes where getUserProp o "MaxCarRig" == true do if rigParams o == ca do rigName = o.name
+			logLine ("Speed " + rigName + ": " + v as string + " " + unitName unit + (if frames > 0 then ", " + frames as string + " frames" else "") + " at " + frameRate as string + " fps. " + msg1 + " " + msg2)
+			#(true, msg1, msg2)
+		)
+		-- Sets a rig's speed the way Set run from speed does on its modifier (the scene's frame rate).
+		fn setRigSpeed root v unit frames:0 = (
+			local ca = rigParams root
+			if ca == undefined or v <= 0.0 do return false
+			(runSpeed ca v unit frames 1)[1]
 		)
 		-- A car's speed as #(value, unit), or undefined (entries made before speeds existed have no 8th item).
 		fn carSpeed c = if carList[c].count >= 8 then carList[c][8] else undefined
+		-- Run frames stored with a car's speed (0 = to the end of the spline; entries before fix12 have none).
+		fn carFrames c = if carSpeed c == undefined or (carSpeed c).count < 3 then 0 else (carSpeed c)[3]
 
 		-- The car's render objects, which get its Object ID. A built car: every mesh under its rig that is not a rig
 		-- helper. A car not built yet: its body (or the objects it was added from) and wheels, with their children.
@@ -2960,7 +3028,7 @@ ca.metre = units.decodeValue "1m"
 				txt = "Car " + c as string + ":  " + (if isValidNode sl[1] then sl[1].name else "(no body)") + \
 					(if carList[c][3].count > 0 and not isBuilt c then (" + " + carList[c][3].count as string + " objects") else "") + \
 					(if carList[c][5] > 0 then ("   ID " + carList[c][5] as string) else "") + \
-					(if carSpeed c != undefined then ("   " + (carSpeed c)[1] as string + (if (carSpeed c)[2] == 2 then " mph" else " km/h")) else "") + "   -   " + \
+					(if carSpeed c != undefined then ("   " + (carSpeed c)[1] as string + " " + unitName (carSpeed c)[2] + (if carFrames c > 0 then (", " + (carFrames c) as string + " fr") else "")) else "") + "   -   " + \
 					(if carList[c][2] != "" then carList[c][2] else if miss.count == 0 then "ready" else ("missing " + listText miss))
 				tn = tv.Nodes.Add txt
 				tn.Tag = c as string
@@ -3015,11 +3083,14 @@ ca.metre = units.decodeValue "1m"
 			spMatte.enabled = has
 			spCarSpeed.enabled = has
 			ddCarUnit.enabled = has
+			spCarFrames.enabled = has
+			lblCarFps.text = "at " + frameRate as string + " fps (scene)"
 			if has do (
 				cpCar.color = carList[p[1]][4]
 				spMatte.value = carList[p[1]][5]
 				spCarSpeed.value = if carSpeed p[1] == undefined then 0.0 else (carSpeed p[1])[1]
 				if carSpeed p[1] != undefined do ddCarUnit.selection = (carSpeed p[1])[2]
+				spCarFrames.value = carFrames p[1]
 			)
 		)
 
@@ -3053,7 +3124,7 @@ ca.metre = units.decodeValue "1m"
 					id = getUserProp r "MaxCarRig_matteID"
 					if classOf id != Integer do id = 0
 					ca = rigParams r
-					spd = if ca != undefined and (try (ca.speedLocked) catch (false)) then #(ca.speedSet, ca.speedUnit) else undefined
+					spd = if ca != undefined and (try (ca.speedLocked) catch (false)) then #(ca.speedSet, ca.speedUnit, (try (ca.runFrames) catch (0))) else undefined
 					append carList #(sl, ("built " + r.name), cars, col, id, r, undefined, spd)
 					paintRig r col
 					logLine ("Found rig in scene: " + r.name + ", car " + sl[1].name + (if id > 0 then (", ID " + id as string) else ""))
@@ -3221,7 +3292,7 @@ ca.metre = units.decodeValue "1m"
 						fca.tyreSteps = amin fca.tyreSteps 4
 					)
 				)
-				if carSpeed c != undefined do setRigSpeed r[1] (carSpeed c)[1] (carSpeed c)[2]
+				if carSpeed c != undefined do setRigSpeed r[1] (carSpeed c)[1] (carSpeed c)[2] frames:(carFrames c)
 				if carList[c][5] > 0 do setMatteID c carList[c][5]
 			)
 			resetCar()
@@ -3344,14 +3415,16 @@ ca.metre = units.decodeValue "1m"
 		on tv AfterSelect s e do showCarProps()
 		-- Speed for every picked car: stored for cars not built yet, applied at once to built ones.
 		fn applyCarSpeed = (
-			local v = spCarSpeed.value, u = ddCarUnit.selection
+			local v = spCarSpeed.value, u = ddCarUnit.selection, f = spCarFrames.value
 			for c in chosenCars() do (
 				while carList[c].count < 8 do append carList[c] undefined
-				carList[c][8] = if v > 0.0 then #(v, u) else undefined
-				if v > 0.0 and isValidNode carList[c][6] do undo "Set car speed" on (setRigSpeed carList[c][6] v u)
+				carList[c][8] = if v > 0.0 then #(v, u, f) else undefined
+				if v > 0.0 and isValidNode carList[c][6] do undo "Set car speed" on (setRigSpeed carList[c][6] v u frames:f)
 			)
 			fillTree()
 		)
+		on spCarFrames changed v inSpin do if not inSpin and spCarSpeed.value > 0.0 do applyCarSpeed()
+		on spCarFrames entered inSpin inCancel do if not inCancel and spCarSpeed.value > 0.0 do applyCarSpeed()
 		on spCarSpeed changed v inSpin do if not inSpin do applyCarSpeed()
 		on spCarSpeed entered inSpin inCancel do if not inCancel do applyCarSpeed()
 		on ddCarUnit selected i do if spCarSpeed.value > 0.0 do applyCarSpeed()
@@ -3476,7 +3549,7 @@ ca.metre = units.decodeValue "1m"
 		fn rebuildRig root path grounds newBottom:undefined newMode:undefined = (
 			local ca, saved, keep, cars, oldPath, bottom, wheels, mode, fwdIndex, usePivot, useLayer, newRoot, newCa, c, v
 			local edits = #(undefined, undefined, undefined, undefined), bottomLocal, loc, sc, k, cams = #(), col, mid
-			global MaxCarRig_grids, MaxCarRig_grids2, MaxCarRig_rayMemo, MaxCarRig_splines5
+			global MaxCarRig_grids, MaxCarRig_grids2, MaxCarRig_rayMemo, MaxCarRig_splines5, MaxCarRig_rigCAs
 			-- Another car is never ground (rigs from before 0.26 could have one, and it made Max loop).
 			grounds = for g in grounds where not inRig g collect g
 			cars = for n in nodesFrom (rawProp root "MaxCarRig_inCars") where isValidNode n collect n
@@ -3495,7 +3568,7 @@ ca.metre = units.decodeValue "1m"
 			else (
 				-- Keep every modifier setting: animated ones as a copy of their controller (keys included).
 				ca = rigParams root
-				keep = #(#progress, #lookAhead, #steerMax, #bank, #rayUp, #spin, #suspension, #travel, #diveSquat, #bankTime, #pitchTime, #startTime, #bodyFollow, #bodyLag, #reverse, #realistic, #maxBank, #maxPitch, #cornerSlow, #cornerSpeed, #cornerRadius, #brakeG, #easeOn, #easeStart, #easeStop, #speedSet, #speedUnit, #carType, #suspType, #lookType, #speedLocked, #kerbSlow, #tyreSteps, #liftSmooth, #pathSmooth, #camStab, #camLevel, #camType, #offSide, #offFwd, #offZ, #proxyOn)
+				keep = #(#progress, #lookAhead, #steerMax, #bank, #rayUp, #spin, #suspension, #travel, #diveSquat, #bankTime, #pitchTime, #startTime, #bodyFollow, #bodyLag, #reverse, #realistic, #maxBank, #maxPitch, #cornerSlow, #cornerSpeed, #cornerRadius, #brakeG, #easeOn, #easeStart, #easeStop, #speedSet, #speedUnit, #carType, #suspType, #lookType, #speedLocked, #kerbSlow, #tyreSteps, #liftSmooth, #pathSmooth, #camStab, #camLevel, #camType, #offSide, #offFwd, #offZ, #proxyOn, #runFrames, #fpsPick)
 				saved = #()
 				for n in keep do (
 					c = try (getPropertyController ca (n as string)) catch (undefined)
@@ -3550,6 +3623,11 @@ ca.metre = units.decodeValue "1m"
 						)
 						if path != oldPath and isValidNode oldPath and newCa.speedLocked and curveLength oldPath 1 > 0.0 do
 							stretchProgress newCa ((curveLength path 1) / (curveLength oldPath 1))
+						-- Older rigs (and keys set by hand) may have smooth Progress keys that dip between keys.
+						if tidyProgress newCa > 0 do (
+							logLine ("  Progress keys made linear so the car never rolls back: " + newRoot.name)
+							if MaxCarRig_rigCAs != undefined do for e2 in MaxCarRig_rigCAs where e2[1] == newCa do e2[2] = undefined
+						)
 						try (setRigProxy newRoot (try (newCa.proxyOn) catch (true))) catch (logLine ("  proxy failed: " + getCurrentException()))
 						if useLayer do moveToRigLayer newRoot
 						saveBuildInfo newRoot cars path grounds bottom fwdIndex mode wheels usePivot useLayer
@@ -4107,11 +4185,29 @@ ca.metre = units.decodeValue "1m"
 			s += ", colour " + root.wirecolor as string + ", matte ID " + (if h == undefined or h == 0 then "none" else h as string)
 			if ca != undefined do
 				s += ", proxy " + (try (ca.proxyOn as string) catch ("?")) + ", collision detail " + (try (ca.tyreSteps as string) catch ("?")) + \
-					", speed " + (try (if ca.speedLocked then ca.speedSet as string + (if ca.speedUnit == 2 then " mph" else " km/h") else "from keys") catch ("?"))
+					", speed " + (try (if ca.speedLocked then ca.speedSet as string + " " + MaxCarRig_UI.unitName ca.speedUnit + (if (try (ca.runFrames) catch (0)) > 0 then ", " + ca.runFrames as string + " frames" else "") else "from keys") catch ("?"))
 			s
 		)
 		-- Plays the rig over the sample frames: time per frame, and how far each tyre is from the ground under it
 		-- (sunk below or floating above). Returns the worst gap.
+		-- Progress must never go down (smooth keys overshoot and the car rolls back).
+		fn progressRises root = (
+			local pc, pv, pPrev, drops = 0, dropAt = ""
+			pc = try (getPropertyController (MaxCarRig_UI.rigParams root) "progress") catch (undefined)
+			if pc != undefined and pc.keys.count >= 2 do (
+				pPrev = at time pc.keys[1].time pc.value
+				for pf = pc.keys[1].time.frame to pc.keys[pc.keys.count].time.frame do (
+					pv = at time pf pc.value
+					if pv < pPrev - 0.0001 do (
+						drops += 1
+						if dropAt == "" do dropAt = " (first at frame " + (pf as integer) as string + ")"
+					)
+					pPrev = pv
+				)
+				tRes (if drops > 0 then "FAIL" else "PASS") ("Progress rises " + root.name) (if drops > 0 then drops as string + " frame(s) where Progress goes down" + dropAt + ". Refresh the rig or press Set run from speed." else "never goes down over " + pc.keys.count as string + " keys")
+			)
+			drops
+		)
 		fn checkRig root samples = (
 			local mode, cars, wheels, grounds, body = undefined, t0, ms, tol, big, worst = 0.0, worstAt = "", tested = 0, sunk = 0, floats = 0
 			local tyre, mn, mx, gz, gap, bmin, bmax, under = 0, wheelSet = #(), msg, bot, lowT
@@ -4163,6 +4259,7 @@ ca.metre = units.decodeValue "1m"
 				msg += " | BOTTOM is " + units.formatValue ((at time samples[1] bot[1].pos.z) - lowT) + " above the lowest tyre"
 			)
 			tRes "INFO" ("Rig " + root.name) msg
+			progressRises root
 			if mode == 1 or grounds.count == 0 then tRes "WARN" ("Ground contact " + root.name) "no ground on this rig, so the car rides on the spline (Simple mode or empty ground list)"
 			else if wheels.count < 4 then tRes "INFO" ("Ground contact " + root.name) "no wheels stored on this rig, tyres not checked"
 			else if tested == 0 then tRes "WARN" ("Ground contact " + root.name) "no ground found under any tyre on the sample frames"
@@ -4226,7 +4323,7 @@ ca.metre = units.decodeValue "1m"
 			global MaxCarRig_quiet, MaxCarRig_editRoot
 			local t0, tAll, mv, rigs, root, ca, ci, msg, good, samples, made, bodies, col, ids, parts
 			local hidList, prox, wheels, grounds, path, body, z0, z1, oldRoot, oldMode, newMode, res, picked, cs, bakedBefore, bakedAfter, bakedCopy, live
-			local skip, nSurf, nPaths, nw, helpers, h, nLeft, nHelp, nHid, found, keepRange, keepFrom, keepTo, keepReplace, redrawOn, redrawOff, steps0, n0, built, sel, used, wasSlider, held = false, cars, keepMode
+			local skip, nSurf, nPaths, nw, helpers, h, nLeft, nHelp, nHid, found, keepRange, keepFrom, keepTo, keepReplace, redrawOn, redrawOff, steps0, n0, built, sel, used, wasSlider, held = false, cars, keepMode, runRes, pk, keyEnd
 			nPass = 0
 			nWarn = 0
 			nFail = 0
@@ -4335,6 +4432,7 @@ ca.metre = units.decodeValue "1m"
 						MaxCarRig_UI.picks = #(cs[1])
 						MaxCarRig_UI.spCarSpeed.value = 60.0
 						MaxCarRig_UI.ddCarUnit.selection = 1
+						MaxCarRig_UI.spCarFrames.value = 0
 						MaxCarRig_UI.applyCarSpeed()
 						MaxCarRig_UI.spCarSpeed.value = 0.0
 						MaxCarRig_UI.picks = #()
@@ -4378,6 +4476,21 @@ ca.metre = units.decodeValue "1m"
 				if root == undefined then tRes "WARN" "Rig tests" "no rig to test on: build one first"
 				else (
 					MaxCarRig_UI.logLine ("  Rig tests on " + root.name)
+
+					-- Speed with a run length: 15 m/s over 100 frames stops part way; over 5000 frames reaches the end
+					-- and waits. Progress must keep rising either way.
+					try (
+						ca = MaxCarRig_UI.rigParams root
+						runRes = MaxCarRig_UI.runSpeed ca 15.0 3 100 1
+						pk = getPropertyController ca "progress"
+						keyEnd = pk.keys[pk.keys.count].value
+						tCheck "Run frames, short run" (runRes[1] and keyEnd < 100.0 and pk.keys.count == 2) (runRes[2] + " " + runRes[3] + " Last key " + (formattedPrint keyEnd format:".1f") + "%")
+						runRes = MaxCarRig_UI.runSpeed ca 15.0 3 5000 1
+						keyEnd = pk.keys[pk.keys.count].value
+						tCheck "Run frames, past the end" (runRes[1] and abs (keyEnd - 100.0) < 0.01 and animationRange.end.frame >= pk.keys[1].time.frame + 4999) (runRes[2] + " " + runRes[3])
+						MaxCarRig_UI.runSpeed ca 60.0 1 0 1
+						progressRises root
+					) catch (tFail "Run frames" (getCurrentException()))
 
 					-- Colour, kept when the list is read again.
 					try (
@@ -4683,6 +4796,8 @@ ca.metre = units.decodeValue "1m"
 		MaxCarRig_changeLater = MaxCarRig_UI.queueChange
 		global MaxCarRig_setProxy
 		MaxCarRig_setProxy = MaxCarRig_UI.proxyFromCA
+		global MaxCarRig_setRun
+		MaxCarRig_setRun = MaxCarRig_UI.runSpeed
 		MaxCarRig_UI.repairLoops()
 		-- Rigs already in the scene are listed with their colours and IDs.
 		MaxCarRig_UI.syncScene()
