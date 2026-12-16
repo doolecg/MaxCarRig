@@ -21,7 +21,25 @@ category:"V1_Scripts"
 toolTip:"V1 - Simple Car Rig"
 buttonText:"SCR"
 (
-	global MaxCarRig_UI, MaxCarRig_Change, MaxCarRig_Matte, MaxCarRig_Bake, MaxCarRig_Test, MaxCarRig_About, MaxCarRig_Floater
+	global MaxCarRig_Brand, MaxCarRig_UI, MaxCarRig_Change, MaxCarRig_Matte, MaxCarRig_Bake, MaxCarRig_Test, MaxCarRig_About, MaxCarRig_Floater
+
+	-- The V1 strip: its own rollout with no title bar, first in the floater, so it stays at the top whichever
+	-- panels are open or folded. Drawn in Max's own UI colours so it reads in any theme. V1's typeface
+	-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
+	rollout MaxCarRig_Brand "V1" width:540
+	(
+		dotNetControl lblBrand "System.Windows.Forms.Label" width:500 height:18 offset:[0,2]
+		fn uiColour key = (
+			local p = (colorMan.getColor key) * 255
+			(dotNetClass "System.Drawing.Color").FromArgb (p.x as integer) (p.y as integer) (p.z as integer)
+		)
+		on MaxCarRig_Brand open do (
+			lblBrand.BackColor = uiColour #background
+			lblBrand.ForeColor = uiColour #text
+			lblBrand.Font = dotNetObject "System.Drawing.Font" "Georgia" 9 (dotNetClass "System.Drawing.FontStyle").Regular
+			lblBrand.TextAlign = (dotNetClass "System.Drawing.ContentAlignment").MiddleLeft
+		)
+	)
 
 	rollout MaxCarRig_UI "Cars: detect and build" width:540
 	(
@@ -1718,7 +1736,6 @@ ca.metre = units.decodeValue "1m"
 		-- PART 6. The dialog's controls.
 		-- One width scale throughout so edges line up: 500 full width outside groups, 488 inside a group, and
 		-- columns (across:2 / across:3) a few pixels under their share so neighbours never touch.
-		dotNetControl lblBrand "System.Windows.Forms.Label" width:500 height:18
 		button btnGuide "Setup guide" width:500 height:24 offset:[0,2]
 		-- Cars: Auto detect lists every car not rigged yet, each with its parts. Fix a part by dragging it onto
 		-- another (the two swap) or by picking it in the scene, then build the selected car or all of them.
@@ -1944,7 +1961,6 @@ ca.metre = units.decodeValue "1m"
 		-- PART 8. Button handlers. Long jobs (Build, Refresh, Change) are further down.
 
 		on MaxCarRig_UI open do (
-			local fontStyle = dotNetClass "System.Drawing.FontStyle"
 			-- Rays start 2 m above the spline whatever the scene units (200 units was only 20 cm in a mm scene).
 			spRay.value = units.decodeValue "2m"
 			watchRigs()
@@ -1962,14 +1978,6 @@ ca.metre = units.decodeValue "1m"
 				#bank: bankScript = substituteString bankScript "%SPLINEFNS%" splineFns
 				#spin: spinScript = substituteString spinScript "%SPLINEFNS%" splineFns
 			)
-			for l in #(lblBrand) do (
-				l.BackColor = uiColour #background
-				l.ForeColor = uiColour #text
-			)
-			-- A thin one-line strip: studio, tool and version.
-			lblBrand.Font = dotNetObject "System.Drawing.Font" "Georgia" 9 fontStyle.Regular
-			lblBrand.Text = "VISUALISATION ONE   |   Simple Car Rig   v" + toolVersion
-			lblBrand.TextAlign = (dotNetClass "System.Drawing.ContentAlignment").MiddleLeft
 			spAhead.value = units.decodeValue "4m"
 			tv.AllowDrop = true
 			tv.HideSelection = false
@@ -3380,7 +3388,10 @@ ca.metre = units.decodeValue "1m"
 		try (destroyDialog MaxCarRig_UI) catch ()
 		try (closeRolloutFloater MaxCarRig_Floater) catch ()
 		MaxCarRig_Floater = newRolloutFloater "V1 Simple Car Rig 0.27.0" 572 (amin 1100 (sysInfo.desktopSize.y - 120))
+		-- border:false drops the title bar, so the strip cannot be folded away.
+		addRollout MaxCarRig_Brand MaxCarRig_Floater border:false
 		addRollout MaxCarRig_UI MaxCarRig_Floater
+		MaxCarRig_Brand.lblBrand.Text = "VISUALISATION ONE   |   Simple Car Rig   v" + MaxCarRig_UI.toolVersion
 		addRollout MaxCarRig_Change MaxCarRig_Floater rolledUp:true
 		addRollout MaxCarRig_Matte MaxCarRig_Floater rolledUp:true
 		addRollout MaxCarRig_Bake MaxCarRig_Floater rolledUp:true
