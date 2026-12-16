@@ -3140,7 +3140,7 @@ ca.metre = units.decodeValue "1m"
 		)
 		-- Builds one car from its list entry; the result shows on the car's line.
 		fn buildCar c = (
-			local sl = carList[c][1], r, wasMode, fca, fellBack
+			local sl = carList[c][1], r, wasMode, fca, fellBack, nWheels
 			if isBuilt c or not isValidNode sl[1] do return undefined
 			resetCar()
 			carNodes = if carList[c][3].count > 0 then (for n in carList[c][3] where isValidNode n collect n) else withDescendants #(sl[1])
@@ -3154,7 +3154,9 @@ ca.metre = units.decodeValue "1m"
 			if rbGround.state == 1 and groundList.count == 0 do findSurfaces()
 			-- Per wheel needs four wheels and ground: a car without them is built in Body mode.
 			wasMode = rbMode.state
-			fellBack = rbMode.state == 3 and ((for w in wheelNodes where w != undefined collect w).count < 4 or groundList.count == 0)
+			nWheels = 0
+			for w in wheelNodes where w != undefined do nWheels += 1
+			fellBack = rbMode.state == 3 and (nWheels < 4 or groundList.count == 0)
 			if fellBack do (
 				rbMode.state = 2
 				logLine ("Car " + c as string + ": Per wheel needs 4 wheels and ground, built in Body mode")
@@ -4149,25 +4151,25 @@ ca.metre = units.decodeValue "1m"
 
 		fn selfTest synthetic = (
 			global MaxCarRig_quiet, MaxCarRig_editRoot
-			local ui = MaxCarRig_UI, t0, tAll, mv, rigs, root, ca, ci, msg, good, samples, made, bodies, col, ids, parts
+			local t0, tAll, mv, rigs, root, ca, ci, msg, good, samples, made, bodies, col, ids, parts
 			local hidList, prox, wheels, grounds, path, body, z0, z1, oldRoot, oldMode, newMode, res, picked, cs, bakedBefore, bakedAfter, bakedCopy, live
-			local keepRange, keepFrom, keepTo, keepReplace, redrawOn, redrawOff, steps0, n0, built, sel, used, wasSlider, held = false, cars, keepMode
+			local nSurf, nPaths, nw, keepRange, keepFrom, keepTo, keepReplace, redrawOn, redrawOff, steps0, n0, built, sel, used, wasSlider, held = false, cars, keepMode
 			nPass = 0
 			nWarn = 0
 			nFail = 0
 			issues = #()
 			tAll = timeStamp()
-			ui.logLine "=============================================================="
-			ui.logLine ("SELF-TEST " + (if synthetic then "test scene" else "current scene: " + maxFilePath + maxFileName))
+			MaxCarRig_UI.logLine "=============================================================="
+			MaxCarRig_UI.logLine ("SELF-TEST " + (if synthetic then "test scene" else "current scene: " + maxFilePath + maxFileName))
 			mv = maxVersion()
-			ui.logLine ("  tool " + ui.toolVersion + ", 3ds Max " + mv as string + ", renderer " + (classOf renderers.current) as string + \
+			MaxCarRig_UI.logLine ("  tool " + MaxCarRig_UI.toolVersion + ", 3ds Max " + mv as string + ", renderer " + (classOf renderers.current) as string + \
 				", units " + units.SystemType as string + " x" + units.SystemScale as string + ", frames " + animationRange as string + ", " + objects.count as string + " objects")
 			wasSlider = sliderTime
 			keepRange = MaxCarRig_Bake.rbBakeRange.state
 			keepFrom = MaxCarRig_Bake.spBakeFrom.value
 			keepTo = MaxCarRig_Bake.spBakeTo.value
 			keepReplace = MaxCarRig_Bake.cbBakeReplace.checked
-			keepMode = ui.rbMode.state
+			keepMode = MaxCarRig_UI.rbMode.state
 			try (
 				holdMaxFile()
 				held = true
@@ -4181,19 +4183,24 @@ ca.metre = units.decodeValue "1m"
 				for si = 0 to 7 do append samples (animationRange.start + (animationRange.end - animationRange.start) * si / 7)
 
 				-- What the scene holds.
+				-- Max 2026 misreads a function's locals inside a for-collect that sits inside a bigger expression
+				-- ("Unknown property ... in Scene", "Bad free thunk"), so every count here is its own loop.
 				rigs = sceneRigs()
-				bodies = ui.findBodies()
-				tRes "INFO" "Scene" (rigs.count as string + " rigs, " + (ui.brokenRigs()).count as string + " broken rigs, " + bodies.count as string + " unrigged BODY names, " + \
-					(for o in objects where matchPattern (ui.tagOf o) pattern:"CAR_SURFACE*" collect o).count as string + " CAR SURFACE objects, " + \
-					(for o in shapes where ui.carKey o #("CAR_PATH", "PATH") != undefined collect o).count as string + " CAR PATH splines, " + shapes.count as string + " shapes")
-				if (ui.brokenRigs()).count > 0 do tRes "WARN" "Broken rigs" (ui.names (ui.brokenRigs()))
+				bodies = MaxCarRig_UI.findBodies()
+				nSurf = 0
+				for o in objects where matchPattern (MaxCarRig_UI.tagOf o) pattern:"CAR_SURFACE*" do nSurf += 1
+				nPaths = 0
+				for o in shapes where MaxCarRig_UI.carKey o #("CAR_PATH", "PATH") != undefined do nPaths += 1
+				tRes "INFO" "Scene" (rigs.count as string + " rigs, " + (MaxCarRig_UI.brokenRigs()).count as string + " broken rigs, " + bodies.count as string + " unrigged BODY names, " + \
+					nSurf as string + " CAR SURFACE objects, " + nPaths as string + " CAR PATH splines, " + shapes.count as string + " shapes")
+				if (MaxCarRig_UI.brokenRigs()).count > 0 do tRes "WARN" "Broken rigs" (MaxCarRig_UI.names (MaxCarRig_UI.brokenRigs()))
 
 				-- Rigs read back into the list.
 				try (
-					ui.carList = #()
-					ui.syncScene()
+					MaxCarRig_UI.carList = #()
+					MaxCarRig_UI.syncScene()
 					n0 = 0
-					for e in ui.carList where isValidNode e[6] do n0 += 1
+					for e in MaxCarRig_UI.carList where isValidNode e[6] do n0 += 1
 					tCheck "Read rigs from scene" (n0 == rigs.count) (n0 as string + " of " + rigs.count as string + " rigs listed")
 				) catch (tFail "Read rigs from scene" (getCurrentException()))
 
@@ -4208,17 +4215,20 @@ ca.metre = units.decodeValue "1m"
 				-- Auto detect (cars not rigged yet).
 				try (
 					t0 = timeStamp()
-					n0 = ui.carList.count
-					bodies = ui.findBodies()
-					for b in bodies do append ui.carList (ui.newEntry (ui.detectSlots b) #())
-					ui.dedupe()
-					ui.refreshUI()
-					ui.syncScene()
-					msg = (ui.carList.count - n0) as string + " new cars in " + (timeStamp() - t0) as string + " ms"
-					for li = n0 + 1 to ui.carList.count do
-						msg += " | " + ui.carList[li][1][1].name + ": " + ((for wi = 2 to 5 where isValidNode ui.carList[li][1][wi] collect wi).count) as string + " wheels, path " + \
-							(if isValidNode ui.carList[li][1][7] then ui.carList[li][1][7].name else "none")
-					if synthetic then tCheck "Auto detect" (ui.carList.count - n0 == 3) msg else tRes "INFO" "Auto detect" msg
+					n0 = MaxCarRig_UI.carList.count
+					bodies = MaxCarRig_UI.findBodies()
+					for b in bodies do append MaxCarRig_UI.carList (MaxCarRig_UI.newEntry (MaxCarRig_UI.detectSlots b) #())
+					MaxCarRig_UI.dedupe()
+					MaxCarRig_UI.refreshUI()
+					MaxCarRig_UI.syncScene()
+					msg = (MaxCarRig_UI.carList.count - n0) as string + " new cars in " + (timeStamp() - t0) as string + " ms"
+					for li = n0 + 1 to MaxCarRig_UI.carList.count do (
+						nw = 0
+						for wi = 2 to 5 where isValidNode MaxCarRig_UI.carList[li][1][wi] do nw += 1
+						msg += " | " + MaxCarRig_UI.carList[li][1][1].name + ": " + nw as string + " wheels, path " + \
+							(if isValidNode MaxCarRig_UI.carList[li][1][7] then MaxCarRig_UI.carList[li][1][7].name else "none")
+					)
+					if synthetic then tCheck "Auto detect" (MaxCarRig_UI.carList.count - n0 == 3) msg else tRes "INFO" "Auto detect" msg
 				) catch (tFail "Auto detect" (getCurrentException()))
 
 				-- Add selection as a car (the van has no BODY name).
@@ -4227,118 +4237,120 @@ ca.metre = units.decodeValue "1m"
 					for o in objects where matchPattern o.name pattern:"Van_*" do append sel o
 					picked = #(made[3], undefined, undefined, undefined, undefined, undefined, undefined)
 					for wi = 1 to 4 do (
-						for o in sel where picked[wi + 1] == undefined and ui.carKey o ui.wheelTags[wi] != undefined do picked[wi + 1] = o
+						for o in sel where picked[wi + 1] == undefined and MaxCarRig_UI.carKey o MaxCarRig_UI.wheelTags[wi] != undefined do picked[wi + 1] = o
 					)
-					append ui.carList (ui.newEntry picked #())
-					ui.dedupe()
-					ui.fillTree()
-					tCheck "Add selection as a car" ((for wi = 2 to 5 where picked[wi] != undefined collect wi).count == 4) (ui.names picked)
+					append MaxCarRig_UI.carList (MaxCarRig_UI.newEntry picked #())
+					MaxCarRig_UI.dedupe()
+					MaxCarRig_UI.fillTree()
+					nw = 0
+					for wi = 2 to 5 where picked[wi] != undefined do nw += 1
+					tCheck "Add selection as a car" (nw == 4) (MaxCarRig_UI.names picked)
 				) catch (tFail "Add selection as a car" (getCurrentException()))
 
 				-- Colours: every car its own.
 				try (
 					cs = #()
-					for e in ui.carList where findItem cs (e[4] as string) == 0 do append cs (e[4] as string)
-					tCheck "Car colours" (cs.count == ui.carList.count) (cs.count as string + " colours for " + ui.carList.count as string + " cars")
+					for e in MaxCarRig_UI.carList where findItem cs (e[4] as string) == 0 do append cs (e[4] as string)
+					tCheck "Car colours" (cs.count == MaxCarRig_UI.carList.count) (cs.count as string + " colours for " + MaxCarRig_UI.carList.count as string + " cars")
 				) catch (tFail "Car colours" (getCurrentException()))
 
 				-- Speed before rigging, then build every car not built yet (Per wheel where it can).
 				built = #()
 				try (
-					cs = for li = 1 to ui.carList.count where not ui.isBuilt li and isValidNode ui.carList[li][1][1] collect li
+					cs = for li = 1 to MaxCarRig_UI.carList.count where not MaxCarRig_UI.isBuilt li and isValidNode MaxCarRig_UI.carList[li][1][1] collect li
 					if cs.count > 0 do (
-						ui.picks = #(cs[1])
-						ui.spCarSpeed.value = 60.0
-						ui.ddCarUnit.selection = 1
-						ui.applyCarSpeed()
-						ui.spCarSpeed.value = 0.0
-						ui.picks = #()
-						tCheck "Speed before rigging" ((ui.carSpeed cs[1]) != undefined) ("car " + cs[1] as string + ": " + (ui.carSpeed cs[1]) as string)
+						MaxCarRig_UI.picks = #(cs[1])
+						MaxCarRig_UI.spCarSpeed.value = 60.0
+						MaxCarRig_UI.ddCarUnit.selection = 1
+						MaxCarRig_UI.applyCarSpeed()
+						MaxCarRig_UI.spCarSpeed.value = 0.0
+						MaxCarRig_UI.picks = #()
+						tCheck "Speed before rigging" ((MaxCarRig_UI.carSpeed cs[1]) != undefined) ("car " + cs[1] as string + ": " + (MaxCarRig_UI.carSpeed cs[1]) as string)
 					)
-					ui.rbMode.state = 3
-					ui.builtNow = #()
+					MaxCarRig_UI.rbMode.state = 3
+					MaxCarRig_UI.builtNow = #()
 					for li in cs do (
 						t0 = timeStamp()
-						ui.buildCar li
-						tRes (if ui.isBuilt li then "PASS" else "FAIL") ("Build car " + li as string) (ui.carList[li][2] + " (" + (timeStamp() - t0) as string + " ms)")
-						if ui.isBuilt li do append built li
+						MaxCarRig_UI.buildCar li
+						tRes (if MaxCarRig_UI.isBuilt li then "PASS" else "FAIL") ("Build car " + li as string) (MaxCarRig_UI.carList[li][2] + " (" + (timeStamp() - t0) as string + " ms)")
+						if MaxCarRig_UI.isBuilt li do append built li
 					)
 					if cs.count == 0 do tRes "INFO" "Build" "no unbuilt cars in the list"
-					ui.fillTree()
+					MaxCarRig_UI.fillTree()
 				) catch (tFail "Build" (getCurrentException()))
 				-- The speed set before rigging reached the rig.
 				try (
 					if built.count > 0 and cs[1] == built[1] do (
-						ca = ui.rigParams ui.carList[built[1]][6]
+						ca = MaxCarRig_UI.rigParams MaxCarRig_UI.carList[built[1]][6]
 						tCheck "Speed on the built rig" (ca != undefined and ca.speedLocked and abs (ca.speedSet - 60.0) < 0.01) ("speedSet " + (try (ca.speedSet as string) catch ("?")))
 					)
 				) catch (tFail "Speed on the built rig" (getCurrentException()))
-				for li in built where isValidNode ui.carList[li][6] do try (checkRig ui.carList[li][6] samples) catch (tFail ("Check new rig " + li as string) (getCurrentException()))
+				for li in built where isValidNode MaxCarRig_UI.carList[li][6] do try (checkRig MaxCarRig_UI.carList[li][6] samples) catch (tFail ("Check new rig " + li as string) (getCurrentException()))
 
 				-- The rest works on one rig: a new one if the test built one, else the first in the scene.
 				rigs = sceneRigs()
-				root = if built.count > 0 and isValidNode ui.carList[built[1]][6] then ui.carList[built[1]][6] else rigs[1]
+				root = if built.count > 0 and isValidNode MaxCarRig_UI.carList[built[1]][6] then MaxCarRig_UI.carList[built[1]][6] else rigs[1]
 				if root == undefined then tRes "WARN" "Rig tests" "no rig to test on: build one first"
 				else (
-					ui.logLine ("  Rig tests on " + root.name)
+					MaxCarRig_UI.logLine ("  Rig tests on " + root.name)
 
 					-- Colour, kept when the list is read again.
 					try (
 						col = color 20 200 120
 						ci = listIndexOf root
-						ui.carList[ci][4] = col
-						ui.paintRig root col
-						ui.syncScene()
+						MaxCarRig_UI.carList[ci][4] = col
+						MaxCarRig_UI.paintRig root col
+						MaxCarRig_UI.syncScene()
 						ci = listIndexOf root
-						tCheck "Rig colour" (root.wirecolor == col and ci > 0 and ui.carList[ci][4] == col) ("rig " + root.wirecolor as string + ", list " + (if ci > 0 then ui.carList[ci][4] as string else "not listed"))
+						tCheck "Rig colour" (root.wirecolor == col and ci > 0 and MaxCarRig_UI.carList[ci][4] == col) ("rig " + root.wirecolor as string + ", list " + (if ci > 0 then MaxCarRig_UI.carList[ci][4] as string else "not listed"))
 					) catch (tFail "Rig colour" (getCurrentException()))
 
 					-- Matte ID on every render object of the car.
 					try (
 						ci = listIndexOf root
-						ui.setMatteID ci 7
-						parts = ui.carParts ci
+						MaxCarRig_UI.setMatteID ci 7
+						parts = MaxCarRig_UI.carParts ci
 						good = parts.count > 0
 						for o in parts where o.gbufferChannel != 7 do good = false
 						tCheck "Matte ID" (good and getUserProp root "MaxCarRig_matteID" == 7) (parts.count as string + " objects")
 					) catch (tFail "Matte ID" (getCurrentException()))
 
 					-- MultiMatte in its three modes.
-					if not ui.isVray() then tRes "WARN" "MultiMatte" "V-Ray is not the renderer: skipped"
+					if not MaxCarRig_UI.isVray() then tRes "WARN" "MultiMatte" "V-Ray is not the renderer: skipped"
 					else try (
-						ui.setupMatte 1 3 3
+						MaxCarRig_UI.setupMatte 1 3 3
 						good = true
-						for li = 1 to ui.carList.count where ui.carList[li][5] != 3 do good = false
-						res = ui.ourMattes()
+						for li = 1 to MaxCarRig_UI.carList.count where MaxCarRig_UI.carList[li][5] != 3 do good = false
+						res = MaxCarRig_UI.ourMattes()
 						tCheck "MultiMatte one ID" (good and res.count > 0) (res.count as string + " elements")
-						ui.setupMatte 2 4 4
+						MaxCarRig_UI.setupMatte 2 4 4
 						good = true
-						for li = 1 to ui.carList.count where ui.carList[li][5] != 3 + li do good = false
+						for li = 1 to MaxCarRig_UI.carList.count where MaxCarRig_UI.carList[li][5] != 3 + li do good = false
 						tCheck "MultiMatte per car" good ""
-						ui.setupMatte 3 10 40
+						MaxCarRig_UI.setupMatte 3 10 40
 						ids = #()
-						for e in ui.carList where findItem ids e[5] == 0 do append ids e[5]
-						tCheck "MultiMatte random" (ids.count == ui.carList.count or ui.carList.count > 31) (ids.count as string + " different IDs for " + ui.carList.count as string + " cars")
+						for e in MaxCarRig_UI.carList where findItem ids e[5] == 0 do append ids e[5]
+						tCheck "MultiMatte random" (ids.count == MaxCarRig_UI.carList.count or MaxCarRig_UI.carList.count > 31) (ids.count as string + " different IDs for " + MaxCarRig_UI.carList.count as string + " cars")
 					) catch (tFail "MultiMatte" (getCurrentException()))
 
 					-- Proxies: from the Cars panel and from the rig's own Display panel; playback with and without.
 					try (
-						ca = ui.rigParams root
-						ui.setProxies true
-						prox = for o in (ui.withDescendants #(root)) where getUserProp o "MaxCarRig_proxy" == true and not o.isHidden collect o
-						hidList = for o in (ui.withDescendants #(root)) where getUserProp o "MaxCarRig_proxyHid" == true and o.isHidden collect o
+						ca = MaxCarRig_UI.rigParams root
+						MaxCarRig_UI.setProxies true
+						prox = for o in (MaxCarRig_UI.withDescendants #(root)) where getUserProp o "MaxCarRig_proxy" == true and not o.isHidden collect o
+						hidList = for o in (MaxCarRig_UI.withDescendants #(root)) where getUserProp o "MaxCarRig_proxyHid" == true and o.isHidden collect o
 						tCheck "Proxy on" (prox.count > 0 and hidList.count > 0) (prox.count as string + " proxy objects shown, " + hidList.count as string + " car objects hidden")
 						t0 = timeStamp()
 						for st in samples do (sliderTime = st; completeRedraw())
 						redrawOn = (timeStamp() - t0) / samples.count
-						ui.proxyFromCA ca false
-						prox = for o in (ui.withDescendants #(root)) where getUserProp o "MaxCarRig_proxy" == true and not o.isHidden collect o
-						hidList = for o in (ui.withDescendants #(root)) where getUserProp o "MaxCarRig_proxyHid" == true collect o
+						MaxCarRig_UI.proxyFromCA ca false
+						prox = for o in (MaxCarRig_UI.withDescendants #(root)) where getUserProp o "MaxCarRig_proxy" == true and not o.isHidden collect o
+						hidList = for o in (MaxCarRig_UI.withDescendants #(root)) where getUserProp o "MaxCarRig_proxyHid" == true collect o
 						tCheck "Display: Car mesh" (prox.count == 0 and hidList.count == 0 and not ca.proxyOn) ""
-						ui.proxyFromCA ca true
-						prox = for o in (ui.withDescendants #(root)) where getUserProp o "MaxCarRig_proxy" == true and not o.isHidden collect o
+						MaxCarRig_UI.proxyFromCA ca true
+						prox = for o in (MaxCarRig_UI.withDescendants #(root)) where getUserProp o "MaxCarRig_proxy" == true and not o.isHidden collect o
 						tCheck "Display: Proxy" (prox.count > 0 and ca.proxyOn) ""
-						ui.setProxies false
+						MaxCarRig_UI.setProxies false
 						t0 = timeStamp()
 						for st in samples do (sliderTime = st; completeRedraw())
 						redrawOff = (timeStamp() - t0) / samples.count
@@ -4347,17 +4359,17 @@ ca.metre = units.decodeValue "1m"
 
 					-- Fast preview, and back.
 					try (
-						ca = ui.rigParams root
+						ca = MaxCarRig_UI.rigParams root
 						steps0 = ca.tyreSteps
-						ui.setFastPreview true
+						MaxCarRig_UI.setFastPreview true
 						good = ca.tyreSteps <= 4
-						ui.setFastPreview false
+						MaxCarRig_UI.setFastPreview false
 						tCheck "Fast preview" (good and ca.tyreSteps == steps0) ("collision detail " + steps0 as string + " > 4 > " + ca.tyreSteps as string)
 					) catch (tFail "Fast preview" (getCurrentException()))
 
 					-- Height offset moves the car.
 					try (
-						ca = ui.rigParams root
+						ca = MaxCarRig_UI.rigParams root
 						body = (rigNodes root "MaxCarRig_inCars")[1]
 						z0 = at time samples[3] body.pos.z
 						ca.offZ = units.decodeValue "10cm"
@@ -4368,18 +4380,18 @@ ca.metre = units.decodeValue "1m"
 
 					-- Refresh keeps mode, colour and settings.
 					try (
-						ca = ui.rigParams root
+						ca = MaxCarRig_UI.rigParams root
 						ca.offSide = units.decodeValue "5cm"
 						oldMode = getUserProp root "MaxCarRig_inMode"
 						col = root.wirecolor
 						path = (rigNodes root "MaxCarRig_inPath")[1]
 						grounds = rigNodes root "MaxCarRig_inGrounds"
 						t0 = timeStamp()
-						res = ui.rebuildRig root path grounds
+						res = MaxCarRig_UI.rebuildRig root path grounds
 						good = isValidNode res
 						if good do (
 							root = res
-							ca = ui.rigParams root
+							ca = MaxCarRig_UI.rigParams root
 							good = getUserProp root "MaxCarRig_inMode" == oldMode and root.wirecolor == col and abs (ca.offSide - units.decodeValue "5cm") < 0.001
 							ca.offSide = 0.0
 						)
@@ -4395,15 +4407,15 @@ ca.metre = units.decodeValue "1m"
 						else (
 							newMode = if oldMode == 3 then 2 else 3
 							MaxCarRig_editRoot = root
-							ui.doChange root #mode newMode
+							MaxCarRig_UI.doChange root #mode newMode
 							root = MaxCarRig_editRoot
 							good = isValidNode root and getUserProp root "MaxCarRig_inMode" == newMode
-							tCheck ("Rig mode to " + ui.modeNames[newMode]) good ""
+							tCheck ("Rig mode to " + MaxCarRig_UI.modeNames[newMode]) good ""
 							if good do checkRig root samples
 							if good do (
-								ui.doChange root #mode oldMode
+								MaxCarRig_UI.doChange root #mode oldMode
 								root = MaxCarRig_editRoot
-								tCheck ("Rig mode back to " + ui.modeNames[oldMode]) (isValidNode root and getUserProp root "MaxCarRig_inMode" == oldMode) ""
+								tCheck ("Rig mode back to " + MaxCarRig_UI.modeNames[oldMode]) (isValidNode root and getUserProp root "MaxCarRig_inMode" == oldMode) ""
 							)
 						)
 					) catch (tFail "Rig mode" (getCurrentException()))
@@ -4411,31 +4423,31 @@ ca.metre = units.decodeValue "1m"
 					-- Speed test (its numbers go to the log).
 					try (
 						select root
-						ui.speedTest()
+						MaxCarRig_UI.speedTest()
 						tRes "PASS" "Speed test" "see the lines above"
 					) catch (tFail "Speed test" (getCurrentException()))
 				)
 
 				-- Paths and random starts (test scene: both paths; current scene: random starts only).
 				if synthetic do try (
-					ui.pathList = #(made[1], made[2])
-					ui.spreadCars true true
+					MaxCarRig_UI.pathList = #(made[1], made[2])
+					MaxCarRig_UI.spreadCars true true
 					used = #()
 					good = true
 					for rr in sceneRigs() do (
 						path = (rigNodes rr "MaxCarRig_inPath")[1]
-						if findItem ui.pathList path == 0 then good = false
+						if findItem MaxCarRig_UI.pathList path == 0 then good = false
 						else if findItem used path == 0 do append used path
 					)
 					tCheck "Put cars on paths" (good and used.count == 2) (used.count as string + " paths in use")
 				) catch (tFail "Put cars on paths" (getCurrentException()))
 				try (
-					cs = for li = 1 to ui.carList.count where isValidNode ui.carList[li][6] collect li
+					cs = for li = 1 to MaxCarRig_UI.carList.count where isValidNode MaxCarRig_UI.carList[li][6] collect li
 					if cs.count > 0 do (
-						res = ui.randomStarts cs
+						res = MaxCarRig_UI.randomStarts cs
 						good = res[1] == cs.count
 						msg = res[1] as string + " of " + cs.count as string + " cars"
-						if res[3].count > 0 do msg += ", too old for start points: " + ui.listText res[3]
+						if res[3].count > 0 do msg += ", too old for start points: " + MaxCarRig_UI.listText res[3]
 						tCheck "Random start points" good msg
 					)
 				) catch (tFail "Random start points" (getCurrentException()))
@@ -4447,42 +4459,47 @@ ca.metre = units.decodeValue "1m"
 					MaxCarRig_Bake.rbBakeRange.state = 2
 					MaxCarRig_Bake.spBakeFrom.value = animationRange.start.frame as integer
 					MaxCarRig_Bake.spBakeTo.value = animationRange.start.frame as integer + 10
-					bakedBefore = (for o in objects where getUserProp o "MaxCarRig_baked" == true collect o).count
+					bakedBefore = 0
+					for o in objects where getUserProp o "MaxCarRig_baked" == true do bakedBefore += 1
 					body = (rigNodes root "MaxCarRig_inCars")[1]
 					select root
 					t0 = timeStamp()
-					ui.bakeCopy()
-					bakedAfter = (for o in objects where getUserProp o "MaxCarRig_baked" == true collect o).count
-					bakedCopy = (for o in objects where getUserProp o "MaxCarRig_baked" == true and matchPattern o.name pattern:(body.name + "_baked*") collect o)[1]
+					MaxCarRig_UI.bakeCopy()
+					bakedAfter = 0
+					for o in objects where getUserProp o "MaxCarRig_baked" == true do bakedAfter += 1
+					bakedCopy = undefined
+					for o in objects where bakedCopy == undefined and getUserProp o "MaxCarRig_baked" == true and matchPattern o.name pattern:(body.name + "_baked*") do bakedCopy = o
 					good = bakedAfter > bakedBefore and bakedCopy != undefined
 					if good do (
 						live = at time (animationRange.start + 5) body.pos
 						good = distance live (at time (animationRange.start + 5) bakedCopy.pos) < units.decodeValue "1cm"
 					)
 					tCheck "Bake a copy" good ((bakedAfter - bakedBefore) as string + " baked objects in " + (timeStamp() - t0) as string + " ms")
-					for o in ui.withDescendants #(root) do o.isHidden = false
+					for o in MaxCarRig_UI.withDescendants #(root) do o.isHidden = false
 				) catch (tFail "Bake a copy" (getCurrentException()))
 				if rigs.count > 0 do try (
 					MaxCarRig_Bake.cbBakeReplace.checked = false
-					bakedBefore = (for o in objects where getUserProp o "MaxCarRig_baked" == true collect o).count
+					bakedBefore = 0
+					for o in objects where getUserProp o "MaxCarRig_baked" == true do bakedBefore += 1
 					select rigs[rigs.count]
-					ui.bakeAll()
-					bakedAfter = (for o in objects where getUserProp o "MaxCarRig_baked" == true collect o).count
+					MaxCarRig_UI.bakeAll()
+					bakedAfter = 0
+					for o in objects where getUserProp o "MaxCarRig_baked" == true do bakedAfter += 1
 					tCheck "Bake for Vantage" (bakedAfter > bakedBefore) ((bakedAfter - bakedBefore) as string + " baked objects")
-					for o in ui.withDescendants #(rigs[rigs.count]) do o.isHidden = false
+					for o in MaxCarRig_UI.withDescendants #(rigs[rigs.count]) do o.isHidden = false
 				) catch (tFail "Bake for Vantage" (getCurrentException()))
 
 				-- Picking two cars and taking them off the list.
 				try (
-					ui.syncScene()
-					n0 = ui.carList.count
+					MaxCarRig_UI.syncScene()
+					n0 = MaxCarRig_UI.carList.count
 					if n0 >= 2 do (
-						ui.picks = #(1, 2)
-						cs = sort (ui.chosenCars())
-						for li = cs.count to 1 by -1 do deleteItem ui.carList cs[li]
-						ui.picks = #()
-						ui.fillTree()
-						tCheck "Remove 2 picked cars from the list" (ui.carList.count == n0 - 2) ""
+						MaxCarRig_UI.picks = #(1, 2)
+						cs = sort (MaxCarRig_UI.chosenCars())
+						for li = cs.count to 1 by -1 do deleteItem MaxCarRig_UI.carList cs[li]
+						MaxCarRig_UI.picks = #()
+						MaxCarRig_UI.fillTree()
+						tCheck "Remove 2 picked cars from the list" (MaxCarRig_UI.carList.count == n0 - 2) ""
 					)
 				) catch (tFail "Remove picked cars from the list" (getCurrentException()))
 
@@ -4492,11 +4509,11 @@ ca.metre = units.decodeValue "1m"
 					if not synthetic and rigs.count > 1 do rigs = #(rigs[1])
 					cars = #()
 					for rr in rigs do join cars (rigNodes rr "MaxCarRig_inCars")
-					for rr in rigs do ui.removeRig rr
+					for rr in rigs do MaxCarRig_UI.removeRig rr
 					good = true
 					for rr in rigs where isValidNode rr do good = false
-					for o in objects where (getUserProp o "MaxCarRig_proxy" == true or getUserProp o "MaxCarRig_helper" == true) and not (ui.inRig o) do good = false
-					for o in ui.withDescendants cars where getUserProp o "MaxCarRig_proxyHid" == true or o.isHidden do good = false
+					for o in objects where (getUserProp o "MaxCarRig_proxy" == true or getUserProp o "MaxCarRig_helper" == true) and not (MaxCarRig_UI.inRig o) do good = false
+					for o in MaxCarRig_UI.withDescendants cars where getUserProp o "MaxCarRig_proxyHid" == true or o.isHidden do good = false
 					tCheck "Remove rig" good (rigs.count as string + " rig(s) removed, cars visible, no helpers left")
 				) catch (tFail "Remove rig" (getCurrentException()))
 			) catch (
@@ -4504,7 +4521,7 @@ ca.metre = units.decodeValue "1m"
 			)
 			MaxCarRig_quiet = false
 			try (
-				ui.rbMode.state = keepMode
+				MaxCarRig_UI.rbMode.state = keepMode
 				MaxCarRig_Bake.rbBakeRange.state = keepRange
 				MaxCarRig_Bake.spBakeFrom.value = keepFrom
 				MaxCarRig_Bake.spBakeTo.value = keepTo
@@ -4515,20 +4532,20 @@ ca.metre = units.decodeValue "1m"
 			if held do (
 				fetchMaxFile quiet:true
 				sliderTime = wasSlider
-				ui.onSceneOpened()
-				ui.showSpeedState()
+				MaxCarRig_UI.onSceneOpened()
+				MaxCarRig_UI.showSpeedState()
 			)
-			ui.logLine ("SELF-TEST done in " + ((timeStamp() - tAll) / 1000) as string + " s: " + nPass as string + " pass, " + nWarn as string + " warn, " + nFail as string + " fail" + \
+			MaxCarRig_UI.logLine ("SELF-TEST done in " + ((timeStamp() - tAll) / 1000) as string + " s: " + nPass as string + " pass, " + nWarn as string + " warn, " + nFail as string + " fail" + \
 				(if held then ". Scene put back: " + maxFilePath + maxFileName else ""))
-			for s in issues do ui.logLine ("  " + s)
-			ui.logLine "=============================================================="
+			for s in issues do MaxCarRig_UI.logLine ("  " + s)
+			MaxCarRig_UI.logLine "=============================================================="
 			msg = nPass as string + " passed, " + nWarn as string + " warnings, " + nFail as string + " failed."
 			if issues.count > 0 do (
 				msg += "\n"
 				for ii = 1 to (amin 12 issues.count) do msg += "\n" + issues[ii]
 				if issues.count > 12 do msg += "\n..."
 			)
-			if queryBox (msg + "\n\nThe full report is in the log. Open the log now?") title:"Car Rig self-test" do ui.openLog()
+			if queryBox (msg + "\n\nThe full report is in the log. Open the log now?") title:"Car Rig self-test" do MaxCarRig_UI.openLog()
 		)
 		on btnSelfTest pressed do (
 			local synthetic = rbTestScene.state == 1, go = true
