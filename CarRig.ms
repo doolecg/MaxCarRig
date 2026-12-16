@@ -1295,7 +1295,7 @@ buttonText:"SCR"
 
 		local toolVersion = "1.0.0"
 		-- The test build within a version, so a log or the About panel says exactly which file is loaded.
-		local toolBuild = "1.0.1-beta1"
+		local toolBuild = "1.0.1-beta2"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (
@@ -3267,6 +3267,9 @@ ca.metre = units.decodeValue "1m"
 			pathShape = if isValidNode sl[7] then sl[7] else undefined
 			-- Add selection as a car never looked for CAR SURFACE, so those cars were built with no ground and
 			-- rode on the spline. An empty Include list is filled from the names before every build.
+			-- Grounds deleted since they were listed (the self-test's test scene, a scene reload) count as none,
+			-- or the checks below see a list that the build then finds empty.
+			groundList = for g in groundList where isValidNode g collect g
 			if rbGround.state == 1 and groundList.count == 0 do findSurfaces()
 			-- Per wheel needs four wheels and ground: a car without them is built in Body mode.
 			wasMode = rbMode.state
@@ -3856,6 +3859,7 @@ ca.metre = units.decodeValue "1m"
 			logLine ("Paths listed: " + names pathList)
 			-- No CAR SURFACE names: the ground list is filled from what lies under the paths (the cars themselves
 			-- skipped), the same search the self-test uses, so Body and Per wheel builds have ground.
+			groundList = for g in groundList where isValidNode g collect g
 			if groundList.count == 0 and pathList.count > 0 and MaxCarRig_Test != undefined do (
 				skip = #()
 				for li = 1 to carList.count do join skip (carParts li)
@@ -4719,6 +4723,8 @@ ca.metre = units.decodeValue "1m"
 						tCheck "Speed before rigging" ((MaxCarRig_UI.carSpeed cs[1]) != undefined) ("car " + cs[1] as string + ": " + (MaxCarRig_UI.carSpeed cs[1]) as string)
 					)
 					-- Per wheel needs ground: an empty ground list is filled from what lies under the cars' paths.
+					-- The test scene's grounds are gone once the scene is put back, so dead entries are dropped first.
+					MaxCarRig_UI.groundList = for g in MaxCarRig_UI.groundList where isValidNode g collect g
 					if MaxCarRig_UI.groundList.count == 0 and cs.count > 0 do (
 						found = #()
 						for li in cs where isValidNode MaxCarRig_UI.carList[li][1][7] and findItem found MaxCarRig_UI.carList[li][1][7] == 0 do append found MaxCarRig_UI.carList[li][1][7]
