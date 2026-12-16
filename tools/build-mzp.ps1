@@ -5,6 +5,6 @@ New-Item -ItemType Directory $out -Force | Out-Null
 $zip = Join-Path $out "V1_SimpleCarRig.zip"
 $mzp = Join-Path $out "V1_SimpleCarRig.mzp"
 Remove-Item $zip, $mzp -ErrorAction SilentlyContinue
-Compress-Archive -Path (Join-Path $root "install\mzp.run"), (Join-Path $root "CarRig.ms") -DestinationPath $zip
+Compress-Archive -Path (Join-Path $root "install\mzp.run"), (Join-Path $root "CarRig.ms"), (Join-Path $root "CarRigUI.py") -DestinationPath $zip
 Rename-Item $zip $mzp
 $mzp

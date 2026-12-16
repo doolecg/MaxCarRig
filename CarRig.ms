@@ -15,6 +15,7 @@
 --   PART 6  The dialog's controls.
 --   PART 7  Rig records and watchers: what each rig was built from, Keep speed, spline and ground edits.
 --   PART 8  Button handlers, plus Refresh, cameras and changing a built rig.
+--   PART 9  Actions the buttons call, and the bridge the PySide panel (CarRigUI.py) uses: pyState, pySelect.
 
 macroScript V1_SimpleCarRig
 category:"V1_Scripts"
@@ -1292,9 +1293,9 @@ buttonText:"SCR"
 
 		-- PART 4. Small helpers used by the tool (not by the rig scripts).
 
-		local toolVersion = "0.28.0"
+		local toolVersion = "1.0.0"
 		-- The test build within a version, so a log or the About panel says exactly which file is loaded.
-		local toolBuild = "release"
+		local toolBuild = "beta1"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (
@@ -2257,7 +2258,7 @@ ca.metre = units.decodeValue "1m"
 			bottomNode = undefined
 		)
 
-		on btnGuide pressed do say ( \
+		fn doGuide = say ( \
 			"1. Name your parts:\n" + \
 			"    BODY = the car body. The whole car can be one group, with the wheel groups inside it.\n" + \
 			"    FRONT_LEFT, FRONT_RIGHT, BACK_LEFT, BACK_RIGHT = the wheels (groups are fine)\n" + \
@@ -2541,43 +2542,9 @@ ca.metre = units.decodeValue "1m"
 			)
 		)
 
-		on btnGroundAdd pressed do (
-			-- The car is usually still selected here; skip its parts so it never becomes its own ground.
-			local carAll = withDescendants (for n in carNodes where isValidNode n collect n)
-			local sel = for o in selection collect o
-			local added = #(), skipped = #(), why
-			for o in sel do (
-				-- Group heads are skipped quietly: their member meshes in the same selection are the ground.
-				why = case of (
-					(findItem groundList o != 0): undefined
-					(findItem carAll o != 0): "part of the car"
-					(inRig o): "part of a rigged car"
-					(isGroupHead o): undefined
-					(not geoFilt o): "not geometry (" + (classOf o) as string + ")"
-					default: undefined
-				)
-				if why != undefined then append skipped (o.name + ": " + why)
-				else if findItem groundList o == 0 and not isGroupHead o do append added o
-			)
-			join groundList added
-			logLine ("Ground add. Selected: " + names sel + " | added: " + names added + " | skipped: " + listText skipped + " | list now: " + names groundList)
-			refreshUI()
-			if sel.count == 0 then say "Select the ground objects in the viewport first, then press Add selected." title:"Car Rig"
-			else if added.count == 0 and skipped.count > 0 do
-				say ("Nothing added.\n\n" + listText skipped + "\n\nIf a ground object shows as part of the car, press Use selection as car again with only the car selected.") title:"Car Rig"
-		)
-		on btnGroundDel pressed do (
-			local valid = for g in groundList where isValidNode g collect g
-			if lbGround.selection > 0 do deleteItem valid lbGround.selection
-			groundList = valid
-			logLine ("Ground remove. List now: " + names groundList)
-			refreshUI()
-		)
-		on btnGroundClear pressed do (
-			groundList = #()
-			logLine "Ground list cleared"
-			refreshUI()
-		)
+		on btnGroundAdd pressed do doGroundAdd()
+		on btnGroundDel pressed do doGroundDel()
+		on btnGroundClear pressed do doGroundClear()
 		-- Quick speed test: times the rig root, the aim and one helper of each kind over 3 frames, then the
 		-- viewport redraw with the car shown and hidden. Esc or Cancel stops it; what was measured is kept.
 		fn speedTest = (
@@ -3339,67 +3306,14 @@ ca.metre = units.decodeValue "1m"
 			showPaths()
 			added
 		)
-		on btnPathFind pressed do (
-			local n = addPaths (findPathSplines())
-			logLine ("Paths found: " + n as string + " new, " + names pathList)
-			if pathList.count == 0 do say "No splines with PATH in the name." title:"Car Rig"
-		)
-		on btnPathAdd pressed do (
-			local picked = for o in selection where shapeFilt o and not inRig o and getUserProp o "MaxCarRig" != true collect o
-			if picked.count == 0 then say "Select one or more splines in the viewport first (not a rig rectangle)." title:"Car Rig"
-			else (addPaths picked; logLine ("Paths: " + names pathList))
-		)
-		on btnPathDel pressed do (
-			local i = lbPaths.selection
-			if i > 0 and i <= pathList.count do (deleteItem pathList i; showPaths())
-		)
-		on btnAuto pressed do (
-			local bodies, t0 = timeStamp()
-			logLine "Auto detect cars"
-			bodies = findBodies()
-			-- Built cars stay in the list; the rest are found again.
-			carList = for e in carList where isValidNode e[6] collect e
-			picks = #()
-			-- The call is in brackets: inside a function call's arguments a bare call can be misread.
-			for b in bodies do append carList (newEntry (detectSlots b) #())
-			dedupe()
-			refreshUI()
-			syncScene()
-			addPaths (findPathSplines())
-			logLine ("Paths listed: " + names pathList)
-			logLine ("Auto detect took " + (timeStamp() - t0) as string + " ms for " + carList.count as string + " cars")
-			if bodies.count == 0 do say "No cars found. Name each car's body BODY (RED_BODY, BODY_2... for several cars), or select a car and press Add selected. Cars already rigged are skipped." title:"Car Rig"
-		)
+		on btnPathFind pressed do doPathFind()
+		on btnPathAdd pressed do doPathAdd()
+		on btnPathDel pressed do doPathDel()
+		on btnAuto pressed do doDetect()
 		-- The selection is one car: wheels inside it are found by name, the rest picked in the list.
-		on btnCar pressed do (
-			local sel = for o in selection collect o, inside, w, sl, tops
-			if sel.count == 0 then say "Select the car (body and wheels, or its group) first." title:"Car Rig"
-			else (
-				inside = withDescendants sel
-				tops = topLevel sel
-				sl = #(tops[1], undefined, undefined, undefined, undefined, undefined, undefined)
-				for i = 1 to 4 do (
-					w = (for n in inside where carKey n wheelTags[i] != undefined collect n)[1]
-					if w != undefined do sl[i + 1] = w
-				)
-				append carList (newEntry sl (if tops.count > 1 then sel else #()))
-				if groundList.count == 0 do findSurfaces()
-				refreshUI()
-				logLine ("Car added from selection: " + names sel)
-				dedupe()
-				fillTree()
-				tv.SelectedNode = tv.Nodes.Item[carList.count - 1]
-			)
-		)
+		on btnCar pressed do doAddSelected()
 		-- Takes the cars off the list only: their rigs stay in the scene (Remove selected rig deletes a rig).
-		on btnDelCar pressed do (
-			local cs = sort (chosenCars())
-			for i = cs.count to 1 by -1 do deleteItem carList cs[i]
-			picks = #()
-			lastPick = undefined
-			fillTree()
-			showCarProps()
-		)
+		on btnDelCar pressed do doRemoveCars()
 		-- BOTTOM must stay free: not part of this car, and not another rig's (the theft guard).
 		fn setBottom c o = (
 			local carAll = if carList[c][3].count > 0 then withDescendants carList[c][3] else if isValidNode carList[c][1][1] then withDescendants #(carList[c][1][1]) else #()
@@ -3412,46 +3326,10 @@ ca.metre = units.decodeValue "1m"
 				fillTree()
 			)
 		)
-		on pbBottom picked o do (
-			local p = chosen()
-			if p == undefined then say "Select a car in the list first." title:"Car Rig"
-			else setBottom p[1] o
-		)
-		on btnMakeBottom pressed do (
-			local p = chosen(), c, parts, b
-			if p == undefined then say "Select a car in the list first." title:"Car Rig"
-			else (
-				c = p[1]
-				parts = if carList[c][3].count > 0 then (for n in carList[c][3] where isValidNode n collect n) else if isValidNode carList[c][1][1] then withDescendants #(carList[c][1][1]) else #()
-				parts += for k = 2 to 5 where isValidNode carList[c][1][k] collect carList[c][1][k]
-				if parts.count == 0 then say "This car has no body yet." title:"Car Rig"
-				else if canChange c do (
-					undo "Create BOTTOM" on (b = makeBottom parts)
-					setBottom c b
-					select b
-				)
-			)
-		)
-		on pbSlot picked o do (
-			local p = chosen()
-			if p == undefined or p.count < 2 then say "Select a part in the list first (Body, a wheel, BOTTOM or Spline)." title:"Car Rig"
-			else if p[2] == 7 and not shapeFilt o then say "The Spline part takes a spline." title:"Car Rig"
-			else if inRig o then say (o.name + " is already part of a rig.") title:"Car Rig"
-			else if canChange p[1] do (
-				-- A wheel picked inside a closed group stands for that wheel group.
-				if p[2] >= 2 and p[2] <= 5 do (
-					carNodes = if isValidNode carList[p[1]][1][1] then withDescendants #(carList[p[1]][1][1]) else #()
-					o = partOf o
-				)
-				for c in carList do for k = 1 to 6 where c[1][k] == o do c[1][k] = undefined
-				carList[p[1]][1][p[2]] = o
-				fillTree()
-			)
-		)
-		on btnClearSlot pressed do (
-			local p = chosen()
-			if p != undefined and p.count == 2 and canChange p[1] do (carList[p[1]][1][p[2]] = undefined; fillTree())
-		)
+		on pbBottom picked o do doPickBottom o
+		on btnMakeBottom pressed do doMakeBottom()
+		on pbSlot picked o do doPickSlot o
+		on btnClearSlot pressed do doClearSlot()
 		-- Drag and drop: the dragged part is remembered here rather than read back from the drag data.
 		on tv ItemDrag s e do (
 			dragTag = for x in filterString (e.Item.Tag as string) "_" collect (x as integer)
@@ -3508,26 +3386,9 @@ ca.metre = units.decodeValue "1m"
 			)
 		)
 		-- A new colour shows on the car's swatch at once and redraws its rig, if it has one.
-		on cpCar changed col do (
-			for c in chosenCars() do (
-				carList[c][4] = col
-				paintRig carList[c][6] col
-			)
-			fillTree()
-		)
+		on cpCar changed col do doCarColour col
 		-- A new Matte ID goes on the car's objects and rig, and the tool's MultiMatte elements follow if there are any.
-		on spMatte changed v do (
-			local cs = chosenCars(), mattes
-			if cs.count > 0 do (
-				for c in cs do setMatteID c v
-				-- A call's result is put in a variable before reading .count: MaxScript cannot parse f().count.
-				if isVray() do (
-					mattes = ourMattes()
-					if mattes.count > 0 do try (makeMattes()) catch (logLine ("MultiMatte update failed: " + getCurrentException()))
-				)
-				fillTree()
-			)
-		)
+		on spMatte changed v do doCarMatte v
 		fn buildAll = (
 			local todo = for c = 1 to carList.count where not isBuilt c and isValidNode carList[c][1][1] collect c
 			if todo.count == 0 then say (if carList.count == 0 then "Press Detect first." else "Nothing left to build.") title:"Car Rig"
@@ -3544,19 +3405,7 @@ ca.metre = units.decodeValue "1m"
 			btnRefresh.text = if st then "Refresh all" else "Refresh"
 			btnRemove.text = if st then "Remove all" else "Remove"
 		)
-		on btnBuild pressed do (
-			local cs = chosenCars(), msg
-			if cbAllCars.checked then buildAll()
-			else if cs.count == 0 then say (if carList.count == 0 then "Press Detect first." else "Select a car (or any of its parts) in the list.") title:"Car Rig"
-			else (
-				builtNow = #()
-				for c in cs do buildCar c
-				fillTree()
-				msg = ""
-				for ci in cs do msg += carList[ci][2] + "\n"
-				if builtNow.count > 0 then select builtNow else say (msg + "\nLog: " + logPath) title:"Car Rig"
-			)
-		)
+		on btnBuild pressed do doBuild()
 
 		-- A camera mount under the rig root, and under it a camera: a new one behind and above the car looking at
 		-- it (camType 1 Standard, 2 V-Ray Physical, 3 3ds Max Physical), an existing camera attached where it
@@ -3707,17 +3556,7 @@ ca.metre = units.decodeValue "1m"
 			newRoot
 		)
 
-		on btnRefresh pressed do (
-			local root = (for o in selection where getUserProp o "MaxCarRig" == true collect o)[1], all
-			if cbAllCars.checked then (
-				all = for o in shapes where getUserProp o "MaxCarRig" == true and rawProp o "MaxCarRig_inCars" != undefined collect o
-				if all.count == 0 then say "No rigs in the scene to refresh." title:"Car Rig"
-				else for r in all where isValidNode r do rebuildRig r (nodesFrom (rawProp r "MaxCarRig_inPath"))[1] (for g in nodesFrom (rawProp r "MaxCarRig_inGrounds") where isValidNode g collect g)
-			)
-			else if root == undefined then say "Select a rig first (the ..._CarRig rectangle)." title:"Car Rig"
-			else if rawProp root "MaxCarRig_inCars" == undefined then say "This rig was built with an older version. Remove it and build it once more; after that Refresh works." title:"Car Rig"
-			else rebuildRig root (nodesFrom (rawProp root "MaxCarRig_inPath"))[1] (for n in nodesFrom (rawProp root "MaxCarRig_inGrounds") where isValidNode n collect n)
-		)
+		on btnRefresh pressed do doRefresh()
 
 		-- Edit rig: the panel follows the last rig selected, so ground objects can then be selected and
 		-- added without losing it. Each change rebuilds the rig at once (as Refresh does) with the new spline or
@@ -3909,29 +3748,8 @@ ca.metre = units.decodeValue "1m"
 			say msg title:"Car Rig"
 		)
 		-- Random start points on their current paths, for the picked cars (or all cars when one or none is picked).
-		on btnStarts pressed do (
-			local cs = chosenCars(), r
-			if cs.count < 2 do (
-				cs = #()
-				for ci = 1 to carList.count do append cs ci
-			)
-			if cs.count == 0 then say "No cars in the list. Press Detect, or open a scene with rigs." title:"Car Rig"
-			else (
-				undo "Random start points" on (r = randomStarts cs)
-				syncScene()
-				say (r[1] as string + " car(s) given a random start point. Built rigs move now; the rest when built." + \
-					(if r[2] > 0 then ("\n" + r[2] as string + " car(s) have no spline yet: give them one first (Paths, or their Spline part).") else "") + \
-					(if r[3].count > 0 then ("\n\nThese rigs are too old for start points; press Refresh on them, then try again:\n" + listText r[3]) else "")) title:"Car Rig"
-			)
-		)
-		on btnPaths pressed do (
-			local picked = for o in selection where shapeFilt o and not inRig o and getUserProp o "MaxCarRig" != true collect o
-			pathList = for pp in pathList where isValidNode pp collect pp
-			if pathList.count == 0 do addPaths picked
-			logLine ("Paths: " + names pathList)
-			spreadCars cbSpreadBuilt.checked cbSpreadGap.checked
-			showPaths()
-		)
+		on btnStarts pressed do doStarts()
+		on btnPaths pressed do doPlace()
 		on btnSpread pressed do spreadCars cbSpreadBuilt.checked cbSpreadGap.checked
 
 		-- Proxies for every rig in the scene (and no more Display as Box left from earlier builds).
@@ -3973,9 +3791,7 @@ ca.metre = units.decodeValue "1m"
 			cbFast.checked = anyFast
 		)
 		on cbProxy changed st do undo "Car rig proxies" on (setProxies st)
-		on cbFast changed st do (
-			if setFastPreview st == 0 do say "No rigs in the scene yet. Fast preview works on built rigs." title:"Car Rig"
-		)
+		on cbFast changed st do doFast st
 
 		-- Rigs built before 0.26 could use another rigged car as ground, which loops ("Call stack overflow" from
 		-- every Script Controller). Runs when the tool opens: such rigs are rebuilt (as Refresh does, settings and
@@ -3996,7 +3812,153 @@ ca.metre = units.decodeValue "1m"
 			callbacks.removeScripts id:#MaxCarRigFile
 		)
 
-		on btnRemove pressed do (
+		on btnRemove pressed do doRemove()
+
+		-- PART 9. Actions. The button handlers above call these, and so does the PySide panel (CarRigUI.py), which
+		-- drives this rollout from a hidden copy of the dialog. They sit last so they can call every fn above.
+		fn doPathFind = (
+			local n = addPaths (findPathSplines())
+			logLine ("Paths found: " + n as string + " new, " + names pathList)
+			if pathList.count == 0 do say "No splines with PATH in the name." title:"Car Rig"
+		)
+		fn doPathAdd = (
+			local picked = for o in selection where shapeFilt o and not inRig o and getUserProp o "MaxCarRig" != true collect o
+			if picked.count == 0 then say "Select one or more splines in the viewport first (not a rig rectangle)." title:"Car Rig"
+			else (addPaths picked; logLine ("Paths: " + names pathList))
+		)
+		fn doPathDel = (
+			local i = lbPaths.selection
+			if i > 0 and i <= pathList.count do (deleteItem pathList i; showPaths())
+		)
+		fn doDetect = (
+			local bodies, t0 = timeStamp()
+			logLine "Auto detect cars"
+			bodies = findBodies()
+			-- Built cars stay in the list; the rest are found again.
+			carList = for e in carList where isValidNode e[6] collect e
+			picks = #()
+			-- The call is in brackets: inside a function call's arguments a bare call can be misread.
+			for b in bodies do append carList (newEntry (detectSlots b) #())
+			dedupe()
+			refreshUI()
+			syncScene()
+			addPaths (findPathSplines())
+			logLine ("Paths listed: " + names pathList)
+			logLine ("Auto detect took " + (timeStamp() - t0) as string + " ms for " + carList.count as string + " cars")
+			if bodies.count == 0 do say "No cars found. Name each car's body BODY (RED_BODY, BODY_2... for several cars), or select a car and press Add selected. Cars already rigged are skipped." title:"Car Rig"
+		)
+		fn doAddSelected = (
+			local sel = for o in selection collect o, inside, w, sl, tops
+			if sel.count == 0 then say "Select the car (body and wheels, or its group) first." title:"Car Rig"
+			else (
+				inside = withDescendants sel
+				tops = topLevel sel
+				sl = #(tops[1], undefined, undefined, undefined, undefined, undefined, undefined)
+				for i = 1 to 4 do (
+					w = (for n in inside where carKey n wheelTags[i] != undefined collect n)[1]
+					if w != undefined do sl[i + 1] = w
+				)
+				append carList (newEntry sl (if tops.count > 1 then sel else #()))
+				if groundList.count == 0 do findSurfaces()
+				refreshUI()
+				logLine ("Car added from selection: " + names sel)
+				dedupe()
+				fillTree()
+				tv.SelectedNode = tv.Nodes.Item[carList.count - 1]
+			)
+		)
+		fn doRemoveCars = (
+			local cs = sort (chosenCars())
+			for i = cs.count to 1 by -1 do deleteItem carList cs[i]
+			picks = #()
+			lastPick = undefined
+			fillTree()
+			showCarProps()
+		)
+		fn doPickBottom o = (
+			local p = chosen()
+			if p == undefined then say "Select a car in the list first." title:"Car Rig"
+			else setBottom p[1] o
+		)
+		fn doMakeBottom = (
+			local p = chosen(), c, parts, b
+			if p == undefined then say "Select a car in the list first." title:"Car Rig"
+			else (
+				c = p[1]
+				parts = if carList[c][3].count > 0 then (for n in carList[c][3] where isValidNode n collect n) else if isValidNode carList[c][1][1] then withDescendants #(carList[c][1][1]) else #()
+				parts += for k = 2 to 5 where isValidNode carList[c][1][k] collect carList[c][1][k]
+				if parts.count == 0 then say "This car has no body yet." title:"Car Rig"
+				else if canChange c do (
+					undo "Create BOTTOM" on (b = makeBottom parts)
+					setBottom c b
+					select b
+				)
+			)
+		)
+		fn doPickSlot o = (
+			local p = chosen()
+			if p == undefined or p.count < 2 then say "Select a part in the list first (Body, a wheel, BOTTOM or Spline)." title:"Car Rig"
+			else if p[2] == 7 and not shapeFilt o then say "The Spline part takes a spline." title:"Car Rig"
+			else if inRig o then say (o.name + " is already part of a rig.") title:"Car Rig"
+			else if canChange p[1] do (
+				-- A wheel picked inside a closed group stands for that wheel group.
+				if p[2] >= 2 and p[2] <= 5 do (
+					carNodes = if isValidNode carList[p[1]][1][1] then withDescendants #(carList[p[1]][1][1]) else #()
+					o = partOf o
+				)
+				for c in carList do for k = 1 to 6 where c[1][k] == o do c[1][k] = undefined
+				carList[p[1]][1][p[2]] = o
+				fillTree()
+			)
+		)
+		fn doClearSlot = (
+			local p = chosen()
+			if p != undefined and p.count == 2 and canChange p[1] do (carList[p[1]][1][p[2]] = undefined; fillTree())
+		)
+		fn doCarColour col = (
+			for c in chosenCars() do (
+				carList[c][4] = col
+				paintRig carList[c][6] col
+			)
+			fillTree()
+		)
+		fn doCarMatte v = (
+			local cs = chosenCars(), mattes
+			if cs.count > 0 do (
+				for c in cs do setMatteID c v
+				-- A call's result is put in a variable before reading .count: MaxScript cannot parse f().count.
+				if isVray() do (
+					mattes = ourMattes()
+					if mattes.count > 0 do try (makeMattes()) catch (logLine ("MultiMatte update failed: " + getCurrentException()))
+				)
+				fillTree()
+			)
+		)
+		fn doBuild = (
+			local cs = chosenCars(), msg
+			if cbAllCars.checked then buildAll()
+			else if cs.count == 0 then say (if carList.count == 0 then "Press Detect first." else "Select a car (or any of its parts) in the list.") title:"Car Rig"
+			else (
+				builtNow = #()
+				for c in cs do buildCar c
+				fillTree()
+				msg = ""
+				for ci in cs do msg += carList[ci][2] + "\n"
+				if builtNow.count > 0 then select builtNow else say (msg + "\nLog: " + logPath) title:"Car Rig"
+			)
+		)
+		fn doRefresh = (
+			local root = (for o in selection where getUserProp o "MaxCarRig" == true collect o)[1], all
+			if cbAllCars.checked then (
+				all = for o in shapes where getUserProp o "MaxCarRig" == true and rawProp o "MaxCarRig_inCars" != undefined collect o
+				if all.count == 0 then say "No rigs in the scene to refresh." title:"Car Rig"
+				else for r in all where isValidNode r do rebuildRig r (nodesFrom (rawProp r "MaxCarRig_inPath"))[1] (for g in nodesFrom (rawProp r "MaxCarRig_inGrounds") where isValidNode g collect g)
+			)
+			else if root == undefined then say "Select a rig first (the ..._CarRig rectangle)." title:"Car Rig"
+			else if rawProp root "MaxCarRig_inCars" == undefined then say "This rig was built with an older version. Remove it and build it once more; after that Refresh works." title:"Car Rig"
+			else rebuildRig root (nodesFrom (rawProp root "MaxCarRig_inPath"))[1] (for n in nodesFrom (rawProp root "MaxCarRig_inGrounds") where isValidNode n collect n)
+		)
+		fn doRemove = (
 			local roots = for o in selection where getUserProp o "MaxCarRig" == true collect o
 			if cbAllCars.checked do roots = for o in shapes where getUserProp o "MaxCarRig" == true collect o
 			if roots.count == 0 then say "Select a rig first (the ..._CarRig rectangle)." title:"Car Rig"
@@ -4004,6 +3966,162 @@ ca.metre = units.decodeValue "1m"
 				undo "Remove car rig" on (for r in roots do (logLine ("Remove rig: " + r.name); removeRig r))
 			syncScene()
 		)
+		fn doStarts = (
+			local cs = chosenCars(), r
+			if cs.count < 2 do (
+				cs = #()
+				for ci = 1 to carList.count do append cs ci
+			)
+			if cs.count == 0 then say "No cars in the list. Press Detect, or open a scene with rigs." title:"Car Rig"
+			else (
+				undo "Random start points" on (r = randomStarts cs)
+				syncScene()
+				say (r[1] as string + " car(s) given a random start point. Built rigs move now; the rest when built." + \
+					(if r[2] > 0 then ("\n" + r[2] as string + " car(s) have no spline yet: give them one first (Paths, or their Spline part).") else "") + \
+					(if r[3].count > 0 then ("\n\nThese rigs are too old for start points; press Refresh on them, then try again:\n" + listText r[3]) else "")) title:"Car Rig"
+			)
+		)
+		fn doPlace = (
+			local picked = for o in selection where shapeFilt o and not inRig o and getUserProp o "MaxCarRig" != true collect o
+			pathList = for pp in pathList where isValidNode pp collect pp
+			if pathList.count == 0 do addPaths picked
+			logLine ("Paths: " + names pathList)
+			spreadCars cbSpreadBuilt.checked cbSpreadGap.checked
+			showPaths()
+		)
+		fn doGroundAdd = (
+			-- The car is usually still selected here; skip its parts so it never becomes its own ground.
+			local carAll = withDescendants (for n in carNodes where isValidNode n collect n)
+			local sel = for o in selection collect o
+			local added = #(), skipped = #(), why
+			for o in sel do (
+				-- Group heads are skipped quietly: their member meshes in the same selection are the ground.
+				why = case of (
+					(findItem groundList o != 0): undefined
+					(findItem carAll o != 0): "part of the car"
+					(inRig o): "part of a rigged car"
+					(isGroupHead o): undefined
+					(not geoFilt o): "not geometry (" + (classOf o) as string + ")"
+					default: undefined
+				)
+				if why != undefined then append skipped (o.name + ": " + why)
+				else if findItem groundList o == 0 and not isGroupHead o do append added o
+			)
+			join groundList added
+			logLine ("Ground add. Selected: " + names sel + " | added: " + names added + " | skipped: " + listText skipped + " | list now: " + names groundList)
+			refreshUI()
+			if sel.count == 0 then say "Select the ground objects in the viewport first, then press Add selected." title:"Car Rig"
+			else if added.count == 0 and skipped.count > 0 do
+				say ("Nothing added.\n\n" + listText skipped + "\n\nIf a ground object shows as part of the car, press Use selection as car again with only the car selected.") title:"Car Rig"
+		)
+		fn doGroundDel = (
+			local valid = for g in groundList where isValidNode g collect g
+			if lbGround.selection > 0 do deleteItem valid lbGround.selection
+			groundList = valid
+			logLine ("Ground remove. List now: " + names groundList)
+			refreshUI()
+		)
+		fn doGroundClear = (
+			groundList = #()
+			logLine "Ground list cleared"
+			refreshUI()
+		)
+		fn doFast st = (
+			if setFastPreview st == 0 do say "No rigs in the scene yet. Fast preview works on built rigs." title:"Car Rig"
+		)
+		-- The PySide panel's view of the tool: one JSON text with the car list, paths, ground and settings. The panel
+		-- asks for it a few times a second and redraws when it changes. Plain loops only (Max 2026 thunk errors).
+		fn jsStr s = (
+			s = substituteString (s as string) "\\" "\\\\"
+			s = substituteString s "\"" "\\\""
+			s = substituteString s "\r" ""
+			s = substituteString s "\n" " "
+			s = substituteString s "\t" " "
+			"\"" + s + "\""
+		)
+		fn jsNum v = formattedPrint (v as float) format:".4f"
+		fn jsBool b = if b == true then "true" else "false"
+		fn jsInts a = (
+			local s = "["
+			for i = 1 to a.count do s += (if i > 1 then "," else "") + (a[i] as integer) as string
+			s + "]"
+		)
+		fn pyState = (
+			global MaxCarRig_editRoot
+			local s, e, sl, miss, spd, rigs = 0, p = chosen(), m = units.decodeValue "1m", nm, col, fr, cnt
+			for r in shapes where getUserProp r "MaxCarRig" == true do rigs += 1
+			s = "{\"version\":" + jsStr toolVersion + ",\"build\":" + jsStr toolBuild + ",\"rigs\":" + rigs as string
+			s += ",\"cars\":["
+			for c = 1 to carList.count do (
+				e = carList[c]
+				sl = e[1]
+				miss = #()
+				for k = 1 to 5 where not isValidNode sl[k] do append miss slotNames[k]
+				nm = "["
+				for k = 1 to 7 do nm += (if k > 1 then "," else "") + jsStr (if isValidNode sl[k] then sl[k].name else "")
+				nm += "]"
+				spd = carSpeed c
+				col = e[4]
+				fr = carFrames c
+				s += (if c > 1 then "," else "") + "{\"slots\":" + nm + \
+					",\"status\":" + jsStr e[2] + ",\"built\":" + jsBool (isBuilt c) + ",\"objects\":" + e[3].count as string + \
+					",\"colour\":" + jsInts #(col.r, col.g, col.b) + ",\"id\":" + e[5] as string + \
+					",\"speed\":" + (if spd == undefined then "0" else jsNum spd[1]) + ",\"unit\":" + (if spd == undefined then "0" else spd[2] as string) + \
+					",\"frames\":" + fr as string + ",\"missing\":" + miss.count as string + \
+					",\"rig\":" + jsStr (if isValidNode e[6] then e[6].name else "") + "}"
+			)
+			s += "],\"picks\":" + jsInts picks + ",\"chosen\":" + (if p == undefined then "[]" else jsInts p)
+			s += ",\"paths\":["
+			cnt = 0
+			for pp in pathList where isValidNode pp do (
+				cnt += 1
+				s += (if cnt > 1 then "," else "") + "{\"name\":" + jsStr pp.name + ",\"metres\":" + jsNum ((curveLength pp 1) / m) + ",\"cars\":" + jsStr (carsOnPath pp) + "}"
+			)
+			s += "],\"grounds\":["
+			cnt = 0
+			for g in groundList where isValidNode g do (
+				cnt += 1
+				s += (if cnt > 1 then "," else "") + jsStr g.name
+			)
+			s += "],\"mode\":" + rbMode.state as string + ",\"groundMode\":" + rbGround.state as string + \
+				",\"allCars\":" + jsBool cbAllCars.checked + ",\"ownLayers\":" + jsBool cbRigLayer.checked + \
+				",\"proxies\":" + jsBool cbProxy.checked + ",\"fast\":" + jsBool cbFast.checked + \
+				",\"spreadBuilt\":" + jsBool cbSpreadBuilt.checked + ",\"spreadGap\":" + jsBool cbSpreadGap.checked + \
+				",\"ray\":" + jsNum spRay.value + ",\"centre\":" + ddCentre.selection as string + ",\"fwd\":" + ddFwd.selection as string + \
+				",\"ahead\":" + jsNum spAhead.value + ",\"steer\":" + jsNum spSteer.value + ",\"bank\":" + jsNum spBank.value
+			s += ",\"units\":" + jsStr (units.SystemType as string) + ",\"fps\":" + frameRate as string + \
+				",\"start\":" + (animationRange.start.frame as integer) as string + ",\"end\":" + (animationRange.end.frame as integer) as string + \
+				",\"editRig\":" + jsStr (if isValidNode MaxCarRig_editRoot then MaxCarRig_editRoot.name else "")
+			s + "}"
+		)
+		-- The panel's list selection: cur is the car with the focus (0 = none), cs every picked car, part 1-7 a part
+		-- of cur (0 = the car itself). As in the classic list, picking several cars selects their rigs.
+		fn pySelect cur cs part = (
+			local roots = #(), n
+			picks = #()
+			for x in cs where x >= 1 and x <= carList.count do append picks x
+			if cur >= 1 and cur <= carList.count and listOpen() and cur <= tv.Nodes.Count then (
+				lastPick = cur
+				n = tv.Nodes.Item[cur - 1]
+				if part >= 1 and part <= 7 and part <= n.Nodes.Count do n = n.Nodes.Item[part - 1]
+				tv.SelectedNode = n
+			) else if listOpen() do try (tv.SelectedNode = undefined) catch ()
+			paintPicks()
+			showCarProps()
+			if picks.count > 1 do (
+				for pc in picks where isValidNode carList[pc][6] do append roots carList[pc][6]
+				if roots.count > 0 do select roots
+			)
+		)
+		-- Double-click on a part: select it in the viewport.
+		fn pyShowPart c k = (
+			local n
+			if c >= 1 and c <= carList.count do (
+				n = carList[c][1][(if k >= 1 and k <= 7 then k else 1)]
+				if isValidNode n do select n
+			)
+		)
+		on btnGuide pressed do doGuide()
 	)
 
 	-- The rest of the tool as folding panels under the main one (all in one floater, see on execute).
@@ -4836,13 +4954,17 @@ ca.metre = units.decodeValue "1m"
 		)
 	)
 
-	on execute do (
+	-- Opens the tool. hidden: the window goes off screen and the PySide panel (CarRigUI.py) drives it, so every
+	-- button keeps working the way it does here; MaxCarRig_showClassic brings it on screen. Otherwise this is the
+	-- classic MaxScript window: two columns on wide screens, one floater on narrow ones.
+	fn openTool hidden = (
 		local h = amin 1100 (sysInfo.desktopSize.y - 120)
 		try (destroyDialog MaxCarRig_UI) catch ()
 		try (destroyDialog MaxCarRig_Main) catch ()
 		try (closeRolloutFloater MaxCarRig_Floater) catch ()
-		if sysInfo.desktopSize.x >= 1300 then (
-			createDialog MaxCarRig_Main 1150 h style:#(#style_titlebar, #style_border, #style_sysmenu, #style_minimizebox, #style_resizing)
+		if hidden or sysInfo.desktopSize.x >= 1300 then (
+			if hidden then createDialog MaxCarRig_Main 1150 h pos:[-30000, -30000] style:#(#style_titlebar, #style_border, #style_sysmenu, #style_minimizebox, #style_resizing)
+			else createDialog MaxCarRig_Main 1150 h style:#(#style_titlebar, #style_border, #style_sysmenu, #style_minimizebox, #style_resizing)
 			MaxCarRig_Main.srLeft.height = h - 8
 			MaxCarRig_Main.srRight.height = h - 8
 			AddSubRollout MaxCarRig_Main.srLeft MaxCarRig_UI
@@ -4853,7 +4975,7 @@ ca.metre = units.decodeValue "1m"
 			AddSubRollout MaxCarRig_Main.srRight MaxCarRig_About rolledUp:true
 			MaxCarRig_Main.title = "V1 Simple Car Rig " + MaxCarRig_UI.toolVersion
 		) else (
-			MaxCarRig_Floater = newRolloutFloater "V1 Simple Car Rig 0.28.0" 572 h
+			MaxCarRig_Floater = newRolloutFloater ("V1 Simple Car Rig " + MaxCarRig_UI.toolVersion) 572 h
 			addRollout MaxCarRig_UI MaxCarRig_Floater
 			addRollout MaxCarRig_Change MaxCarRig_Floater rolledUp:true
 			addRollout MaxCarRig_Matte MaxCarRig_Floater rolledUp:true
@@ -4881,6 +5003,35 @@ ca.metre = units.decodeValue "1m"
 				"\n\nThey are selected now. Press Remove, then Detect, tick All cars and Build.") title:"Car Rig"
 		)
 	)
+	fn showClassic = try (SetDialogPos MaxCarRig_Main [80, 80]) catch ()
+
+	-- The PySide panel opens when 3ds Max has Python and CarRigUI.py was installed with the tool (Max 2025 and
+	-- later ship PySide6). Shift+click on the button opens the classic window instead, and so does any failure.
+	on execute do (
+		global MaxCarRig_openTool, MaxCarRig_showClassic, MaxCarRig_pyOK
+		local py = (getDir #userScripts) + "\\V1_SimpleCarRig\\CarRigUI.py"
+		MaxCarRig_openTool = openTool
+		MaxCarRig_showClassic = showClassic
+		if doesFileExist py and not keyboard.shiftPressed and python != undefined then (
+			openTool true
+			MaxCarRig_pyOK = false
+			try (python.ExecuteFile py) catch (MaxCarRig_UI.logLine ("PySide panel failed: " + getCurrentException()))
+			if MaxCarRig_pyOK != true do (
+				MaxCarRig_UI.logLine "PySide panel did not open; showing the classic window."
+				showClassic()
+			)
+		) else openTool false
+	)
 )
 
+-- Installing: the PySide panel ships next to this file (in the mzp). It is copied to the user scripts folder, where
+-- the SCR button looks for it every time it opens the tool.
+(
+	local src = getFilenamePath (getSourceFileName()) + "CarRigUI.py", dir = (getDir #userScripts) + "\\V1_SimpleCarRig"
+	if doesFileExist src do (
+		makeDir dir all:true
+		deleteFile (dir + "\\CarRigUI.py")
+		copyFile src (dir + "\\CarRigUI.py")
+	)
+)
 macros.run "V1_Scripts" "V1_SimpleCarRig"

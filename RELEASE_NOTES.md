@@ -1,3 +1,20 @@
+# V1 Simple Car Rig 1.0.0 (beta1)
+
+A new panel. The tool now opens as a dockable PySide6 panel in the approved v2 look: mid greys, short labels with the help in tooltips, icon buttons in the list headers, segmented switches, a real car table and folding sections in two columns. The rigs, their scripts and every button's work are unchanged, so existing scenes keep working.
+
+## In this build
+- Cars: the table shows each car's colour, ID, speed and status. Click a car to see its parts under it; click a part, then Pick part or Clear part. Double-click a part to select it in the scene. Drag a part onto another part, or onto another car, to swap them. Ctrl+click and Shift+click pick several cars.
+- Selected car: colour, Matte ID, speed, unit and frames, as before.
+- Paths, Ground (objects shown as chips), Options and the Build strip (mode, All cars, Build, Refresh, Remove, Own layers, Proxies, Fast preview).
+- The header shows the car and rig count; the bottom bar shows the scene's units, frame rate and range.
+- The panel docks left or right, or floats; it remembers where it was and which sections were folded.
+- Edit rig, Render masks, Bake and Testing are still in the classic window for this build: press Classic. They move into the panel next.
+
+## How it works
+- The classic MaxScript window still runs, off screen, and the panel drives it, so the panel and the classic window always agree. Shift+click the SCR button to open only the classic window. If the panel can't start (no Python or PySide), the classic window opens instead and the log says why.
+- Installing copies `CarRigUI.py` to `V1_SimpleCarRig` in your user scripts folder.
+- Needs 3ds Max 2025 or newer for the panel (PySide6). Built for 3ds Max 2026.
+
 # V1 Simple Car Rig 0.28.0
 
 0.27.0 only went out as test builds (fix1 to fix15). Everything in them is in this release.

@@ -9,7 +9,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="Licence: proprietary" src="https://img.shields.io/badge/licence-proprietary-f2a516?style=flat-square&labelColor=161616"></a>
   <img alt="3ds Max 2017 or newer" src="https://img.shields.io/badge/3ds%20Max-2017%2B-f2a516?style=flat-square&labelColor=161616">
-  <img alt="Version 0.28.0" src="https://img.shields.io/badge/version-0.28.0-f2a516?style=flat-square&labelColor=161616">
+  <img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-f2a516?style=flat-square&labelColor=161616">
 </p>
 
 <p align="center">
@@ -27,7 +27,7 @@ Animating a car by hand means keying the body, four wheels, steering, suspension
 
 ## Quick start
 
-Needs 3ds Max 2017 or newer on Windows.
+Needs 3ds Max 2017 or newer on Windows. On 3ds Max 2025 and newer the tool opens as a dockable panel; older versions, or Shift+click on the SCR button, open the classic window.
 
 1. Drag `dist/V1_SimpleCarRig.mzp` onto a 3ds Max viewport. The tool opens, and an SCR button is added under the V1_Scripts category for toolbars and hotkeys.
 2. Name your parts BODY, FRONT_LEFT, FRONT_RIGHT, BACK_LEFT and BACK_RIGHT, the spline CAR PATH and the road CAR SURFACE. For several cars, give each car's parts one prefix (RED_BODY, RED_FRONT_LEFT, RED_CAR_PATH) or one number (BODY_2, FRONT_LEFT_2).
@@ -59,11 +59,11 @@ That's it. The car drives the spline over the timeline. Select the `<car>_CarRig
 
 ## Privacy
 
-Nothing leaves your computer. The tool makes no network calls. It writes one file: a log, `V1_SimpleCarRig.log` in 3ds Max's temp folder, which Open log shows you.
+Nothing leaves your computer. The tool makes no network calls. It writes a log, `V1_SimpleCarRig.log` in 3ds Max's temp folder, which Open log shows you. Installing copies the panel, `CarRigUI.py`, to `V1_SimpleCarRig` in your user scripts folder.
 
 ## Development
 
-The whole tool is one file, `CarRig.ms`. Its layout is listed at the top of the file. Build the installer into `dist/` with:
+The tool is `CarRig.ms`, which holds the rigs and every action, plus `CarRigUI.py`, the PySide panel that drives it (it reads the tool's state from `pyState` and calls the PART 9 functions). Their layout is listed at the top of each file. Build the installer into `dist/` with:
 
 ```powershell
 powershell -File tools/build-mzp.ps1    # dist\V1_SimpleCarRig.mzp

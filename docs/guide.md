@@ -1,6 +1,6 @@
 # V1 Simple Car Rig: full guide
 
-This guide takes you from a car model to a finished, baked drive. It covers every button in the tool and every setting on the rig. Version 0.28.0.
+This guide takes you from a car model to a finished, baked drive. It covers every button in the tool and every setting on the rig. Version 1.0.0.
 
 Read this first:
 
