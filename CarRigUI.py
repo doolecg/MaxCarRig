@@ -256,6 +256,47 @@ class FlowLayout(QtWidgets.QLayout):
         return y + row - rect.y()
 
 
+class ChipList(QtWidgets.QWidget):
+    """Object names as chips that wrap (ground lists). Click one to highlight it for the minus button."""
+
+    def __init__(self, tip):
+        super().__init__()
+        self.flow = FlowLayout(self)
+        self.group = QtWidgets.QButtonGroup(self)
+        self.group.setExclusive(True)
+        self.tip = tip
+        self.names = []
+
+    def set_names(self, names):
+        if names == self.names:
+            return
+        picked = self.group.checkedButton()
+        keep = picked.text() if picked is not None else None
+        for b in self.group.buttons():
+            self.group.removeButton(b)
+        while self.flow.count():
+            item = self.flow.takeAt(0)
+            if item.widget() is not None:
+                item.widget().deleteLater()
+        for name in names:
+            chip = QtWidgets.QToolButton()
+            chip.setObjectName("chip")
+            chip.setText(name)
+            chip.setCheckable(True)
+            chip.setToolTip(self.tip)
+            chip.setChecked(name == keep)
+            self.group.addButton(chip)
+            self.flow.addWidget(chip)
+        self.names = list(names)
+        self.setVisible(bool(names))
+        self.updateGeometry()
+
+    def picked(self):
+        """1-based position of the highlighted chip, or 0."""
+        b = self.group.checkedButton()
+        return self.group.buttons().index(b) + 1 if b is not None else 0
+
+
 def icon_button(kind, tip, slot):
     b = QtWidgets.QToolButton()
     b.setObjectName("iconbtn")
@@ -518,7 +559,10 @@ class CarRigPanel(QtWidgets.QWidget):
         self.left.addWidget(self._options())
         self.left.addWidget(self._build())
         self.left.addStretch(1)
-        self.right.addWidget(self._classic_panels())
+        self.right.addWidget(self._edit_rig())
+        self.right.addWidget(self._masks())
+        self.right.addWidget(self._bake())
+        self.right.addWidget(self._testing())
         self.right.addWidget(self._about())
         self.right.addStretch(1)
         root.addWidget(self._status_bar())
@@ -541,9 +585,8 @@ class CarRigPanel(QtWidgets.QWidget):
         lay.addStretch(1)
         self.lbl_counts = label("")
         lay.addWidget(self.lbl_counts)
-        lay.addWidget(button("Classic", "Opens the classic MaxScript window. Edit rig, Render masks, Bake and Testing "
-                             "are there in this build. Shift+click the SCR button to open only the classic window.",
-                             self.show_classic))
+        lay.addWidget(button("Classic", "Shows the classic MaxScript window as well. Both stay in step. Shift+click "
+                             "the SCR button to open only the classic window.", self.show_classic))
         lay.addWidget(button("Guide", "How to name and set up the cars, step by step.",
                              lambda: self.act("MaxCarRig_UI.doGuide()")))
         return w
@@ -701,13 +744,10 @@ class CarRigPanel(QtWidgets.QWidget):
         self.sp_ray.editingFinished.connect(lambda: self.set_value("spRay", self.sp_ray.value(), "ray"))
         row.addWidget(self.sp_ray)
         sec.lay.addLayout(row)
-        self.chip_box = QtWidgets.QWidget()
-        self.chips = FlowLayout(self.chip_box)
-        self.chip_group = QtWidgets.QButtonGroup(self)
-        self.chip_group.setExclusive(True)
+        self.ground_chips = ChipList("Click to highlight, then press - to take it off the list.")
         self.lbl_no_ground = label("No ground listed: Detect fills it from CAR SURFACE objects, or select objects and press +.")
         self.lbl_no_ground.setWordWrap(True)
-        sec.lay.addWidget(self.chip_box)
+        sec.lay.addWidget(self.ground_chips)
         sec.lay.addWidget(self.lbl_no_ground)
         return sec
 
@@ -792,15 +832,164 @@ class CarRigPanel(QtWidgets.QWidget):
         lay.addLayout(row)
         return w
 
-    def _classic_panels(self):
-        sec = Section("Edit rig, masks, bake and tests", "classic", self.settings)
-        text = label("These panels are still in the classic window in this build. They move here next.")
-        text.setWordWrap(True)
-        sec.lay.addWidget(text)
+    def _edit_rig(self):
+        sec = Section("Edit rig", "edit", self.settings)
+        self.sec_edit = sec
+        self.lbl_edit_rig = label("")
+        sec.add_tool(self.lbl_edit_rig)
+        self.lbl_edit_hint = label("Select a rig rectangle (..._CarRig) to change it. Settings and keys are kept.")
+        self.lbl_edit_hint.setWordWrap(True)
+        sec.lay.addWidget(self.lbl_edit_hint)
+        self.edit_body = QtWidgets.QWidget()
+        lay = QtWidgets.QVBoxLayout(self.edit_body)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(10)
         row = QtWidgets.QHBoxLayout()
-        row.addWidget(button("Open classic window", "Shows the classic MaxScript window next to this panel. Both "
-                             "stay in step.", self.show_classic))
+        row.setSpacing(8)
+        row.addWidget(label("Ground"), 0, Qt.AlignTop)
+        self.edit_chips = ChipList("Click to highlight, then press - to take it off this rig's ground.")
+        row.addWidget(self.edit_chips, 1)
+        self.lbl_edit_noground = label("none")
+        row.addWidget(self.lbl_edit_noground, 1, Qt.AlignTop)
+        row.addWidget(icon_button("plus", "Add the objects selected in the viewport to this rig's ground. The rig is "
+                                  "rebuilt at once.", lambda: self.act("MaxCarRig_Change.doEditAdd()")), 0, Qt.AlignTop)
+        row.addWidget(icon_button("minus", "Take the highlighted object off this rig's ground.", self.remove_edit_ground),
+                      0, Qt.AlignTop)
+        lay.addLayout(row)
+        row = QtWidgets.QHBoxLayout()
+        row.setSpacing(6)
+        row.addWidget(button("New spline", "Pick a new spline for the selected rigs (or the rig shown here).",
+                             self.pick_edit_path))
+        row.addWidget(button("New BOTTOM", "Place a helper where the car should meet the ground (at the current "
+                             "frame), then pick it.", self.pick_edit_bottom))
+        row.addWidget(button("CAR SURFACE", "Adds every object named CAR SURFACE to this rig's ground.",
+                             lambda: self.act("MaxCarRig_Change.doEditSurf()")))
+        lay.addLayout(row)
+        row = QtWidgets.QHBoxLayout()
+        row.addWidget(label("Mode"))
+        self.seg_edit_mode = Segmented(["Simple", "Body", "Per wheel"],
+                                       ["Spline only.", "One BOTTOM on the ground.", "Four wheels on the ground."])
+        self.seg_edit_mode.changed.connect(lambda i: self.act("MaxCarRig_Change.rbEditMode.state = %d" % i))
+        row.addWidget(self.seg_edit_mode)
         row.addStretch(1)
+        row.addWidget(button("Apply", "Rebuilds this rig in the mode picked. Per wheel needs four wheels and ground.",
+                             lambda: self.act("MaxCarRig_Change.doEditMode()")))
+        lay.addLayout(row)
+        grid = QtWidgets.QGridLayout()
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(4)
+        self.sp_off = {}
+        tips = {"offSide": "Moves the car sideways off the spline (left is plus).",
+                "offFwd": "Moves the car along the spline.",
+                "offZ": "Moves the car up or down from the ground."}
+        for col, (key, text) in enumerate((("offSide", "Side"), ("offFwd", "Forward"), ("offZ", "Height"))):
+            w = spin(-1e6, 1e6, 1, tip=tips[key] + " Changes every selected rig; with Auto Key on it sets a key.")
+            w.editingFinished.connect(lambda k=key: self.set_offset(k))
+            self.sp_off[key] = w
+            grid.addWidget(label(text, "small"), 0, col)
+            grid.addWidget(w, 1, col)
+            grid.setColumnStretch(col, 1)
+        lay.addLayout(grid)
+        sec.lay.addWidget(self.edit_body)
+        return sec
+
+    def _masks(self):
+        sec = Section("Render masks", "masks", self.settings, folded=True)
+        sec.add_tool(label("MultiMatte"))
+        row = QtWidgets.QHBoxLayout()
+        self.seg_matte = Segmented(["One ID", "Per car", "Random"],
+                                   ["Every car gets the same Object ID.", "Each car gets its own ID, counting up.",
+                                    "Each car gets a random ID in a range (all different while the range allows)."])
+        self.seg_matte.changed.connect(lambda i: self.act(
+            "(MaxCarRig_Matte.rbMatte.state = %d; MaxCarRig_Matte.spMatteLast.enabled = %s)" % (i, mxb(i == 3))))
+        row.addWidget(self.seg_matte)
+        row.addStretch(1)
+        row.addWidget(label("From"))
+        self.sp_matte_first = spin(1, 999, tip="First Object ID.")
+        self.sp_matte_first.setFixedWidth(70)
+        self.sp_matte_first.editingFinished.connect(
+            lambda: self.set_value("MaxCarRig_Matte.spMatteFirst", self.sp_matte_first.value(), ("matte", "first")))
+        row.addWidget(self.sp_matte_first)
+        self.lbl_matte_to = label("to")
+        row.addWidget(self.lbl_matte_to)
+        self.sp_matte_last = spin(1, 999, tip="Last Object ID for random IDs.")
+        self.sp_matte_last.setFixedWidth(70)
+        self.sp_matte_last.editingFinished.connect(
+            lambda: self.set_value("MaxCarRig_Matte.spMatteLast", self.sp_matte_last.value(), ("matte", "last")))
+        row.addWidget(self.sp_matte_last)
+        sec.lay.addLayout(row)
+        sec.lay.addWidget(button("Set up MultiMatte", "Gives the cars Object IDs and adds MultiMatte render elements "
+                                 "(CarRig_MultiMatte_..., three IDs each). Run again to start over. Other render "
+                                 "elements are left alone.", lambda: self.act(
+                                     "MaxCarRig_UI.setupMatte MaxCarRig_Matte.rbMatte.state "
+                                     "MaxCarRig_Matte.spMatteFirst.value MaxCarRig_Matte.spMatteLast.value")))
+        return sec
+
+    def _bake(self):
+        sec = Section("Bake", "bake", self.settings, folded=True)
+        row = QtWidgets.QHBoxLayout()
+        self.seg_bake = Segmented(["Timeline", "Custom"], ["Bake the whole timeline.", "Bake the frames set here."])
+        self.seg_bake.changed.connect(lambda i: self.act(
+            "(MaxCarRig_Bake.rbBakeRange.state = %d; MaxCarRig_Bake.doBakeRange %d)" % (i, i)))
+        row.addWidget(self.seg_bake)
+        row.addStretch(1)
+        self.sp_bake_from = spin(-100000, 100000, tip="First frame to bake.")
+        self.sp_bake_to = spin(-100000, 100000, tip="Last frame to bake.")
+        for w in (self.sp_bake_from, self.sp_bake_to):
+            w.setFixedWidth(80)
+        self.sp_bake_from.editingFinished.connect(
+            lambda: self.set_value("MaxCarRig_Bake.spBakeFrom", self.sp_bake_from.value(), ("bake", "from")))
+        self.sp_bake_to.editingFinished.connect(
+            lambda: self.set_value("MaxCarRig_Bake.spBakeTo", self.sp_bake_to.value(), ("bake", "to")))
+        row.addWidget(self.sp_bake_from)
+        row.addWidget(label("to"))
+        row.addWidget(self.sp_bake_to)
+        sec.lay.addLayout(row)
+        row = QtWidgets.QHBoxLayout()
+        row.setSpacing(6)
+        self.btn_bake = button("Bake copy", "A keyed copy of the car on its own layer; the live rig is hidden. Unhide "
+                               "the rig to change it and bake again.", lambda: self.act("MaxCarRig_Bake.doBake()"))
+        self.btn_bake_all = button("Bake for Vantage", "Keys every car part (and rig cameras) on every frame, so V-Ray "
+                                   "scene export and Vantage get plain keyframes, not script controllers.",
+                                   lambda: self.act("MaxCarRig_Bake.doBakeAll()"))
+        row.addWidget(self.btn_bake, 1)
+        row.addWidget(self.btn_bake_all, 1)
+        sec.lay.addLayout(row)
+        row = QtWidgets.QHBoxLayout()
+        self.cb_bake_all = checkbox("All rigs", "Both bakes act on every rig in the scene, not just the selected one.")
+        self.cb_bake_all.clicked.connect(lambda st: self.act(
+            "(MaxCarRig_Bake.cbBakeAllRigs.checked = %s; MaxCarRig_Bake.doBakeAllRigs %s)" % (mxb(st), mxb(st))))
+        self.cb_bake_replace = checkbox("Replace rigs", "Bake for Vantage replaces each rig with keys on the car. No "
+                                        "live rig is left; undo brings it back.")
+        self.cb_bake_replace.clicked.connect(lambda st: self.act("MaxCarRig_Bake.cbBakeReplace.checked = %s" % mxb(st)))
+        row.addWidget(self.cb_bake_all)
+        row.addWidget(self.cb_bake_replace)
+        row.addStretch(1)
+        sec.lay.addLayout(row)
+        return sec
+
+    def _testing(self):
+        sec = Section("Testing", "testing", self.settings, folded=True)
+        self.lbl_test = label("")
+        sec.add_tool(self.lbl_test)
+        row = QtWidgets.QHBoxLayout()
+        row.setSpacing(6)
+        row.addWidget(button("Steering", "Checks the selected rig's steering and writes it to the log.",
+                             lambda: self.act("MaxCarRig_UI.checkSteering()")), 1)
+        row.addWidget(button("Speed", "Times each part of the rigs over a few frames, then the viewport redraw. Esc "
+                             "stops it.", lambda: self.act("MaxCarRig_UI.speedTest()")), 1)
+        row.addWidget(button("Log", "Opens the tool's log.", lambda: self.act("MaxCarRig_UI.openLog()", refresh=False)), 1)
+        sec.lay.addLayout(row)
+        row = QtWidgets.QHBoxLayout()
+        self.seg_test = Segmented(["Test scene", "This scene"], ["The test makes its own scene with three test cars.",
+                                                                 "The test builds, changes, bakes and removes rigs in "
+                                                                 "this scene."])
+        self.seg_test.changed.connect(lambda i: self.act("MaxCarRig_Test.rbTestScene.state = %d" % i))
+        row.addWidget(self.seg_test)
+        row.addStretch(1)
+        row.addWidget(button("Run self-test", "Runs every feature with no pop-ups and logs PASS, WARN or FAIL for each. "
+                             "Your scene is held first and put back at the end.",
+                             lambda: self.act("MaxCarRig_Test.doSelfTest()")))
         sec.lay.addLayout(row)
         return sec
 
@@ -853,13 +1042,15 @@ class CarRigPanel(QtWidgets.QWidget):
         self.act("MaxCarRig_UI.%s.checked = %s" % (control, mxb(st)))
 
     def set_value(self, control, v, key, raw=False):
-        """Copies a field to the classic control, only when it really changed."""
+        """Copies a field to the classic control, only when it really changed. key is the state's name for it, or
+        (panel, name) for the right-hand panels; control is MaxCarRig_UI's unless it names its rollout."""
         if self._updating:
             return
-        old = self.state.get(key)
+        old = self.state.get(key[0], {}).get(key[1]) if isinstance(key, tuple) else self.state.get(key)
         if old is not None and abs(float(old) - float(v)) < 1e-6:
             return
-        self.act("MaxCarRig_UI.%s%s = %s" % (control, "" if raw else ".value", v))
+        owner = "" if control.startswith("MaxCarRig_") else "MaxCarRig_UI."
+        self.act("%s%s%s = %s" % (owner, control, "" if raw else ".value", v))
 
     def poll(self, force=False):
         if self._busy or not self.isVisible() and not force:
@@ -926,6 +1117,47 @@ class CarRigPanel(QtWidgets.QWidget):
         self.cb_fast.setChecked(s["fast"])
         self.cb_spread_built.setChecked(s["spreadBuilt"])
         self.cb_spread_gap.setChecked(s["spreadGap"])
+        self.show_right(unit)
+
+    def show_right(self, unit):
+        s = self.state
+        edit = s.get("edit")
+        has_rig = bool(s.get("editRig")) and edit is not None
+        self.lbl_edit_rig.setText(s.get("editRig") or "No rig selected")
+        self.lbl_edit_hint.setVisible(not has_rig)
+        self.edit_body.setEnabled(has_rig)
+        if edit is not None:
+            self.edit_chips.set_names(edit["grounds"])
+            self.lbl_edit_noground.setVisible(not edit["grounds"])
+            self.seg_edit_mode.set_value(edit["mode"])
+            for key, name in (("offSide", "side"), ("offFwd", "fwd"), ("offZ", "z")):
+                set_spin(self.sp_off[key], edit[name], unit)
+        matte = s.get("matte")
+        if matte is not None:
+            self.seg_matte.set_value(matte["mode"])
+            set_spin(self.sp_matte_first, matte["first"])
+            set_spin(self.sp_matte_last, matte["last"])
+            self.sp_matte_last.setVisible(matte["mode"] == 3)
+            self.lbl_matte_to.setVisible(matte["mode"] == 3)
+        bake = s.get("bake")
+        if bake is not None:
+            self.seg_bake.set_value(bake["range"])
+            set_spin(self.sp_bake_from, bake["from"])
+            set_spin(self.sp_bake_to, bake["to"])
+            for w in (self.sp_bake_from, self.sp_bake_to):
+                w.setEnabled(bake["range"] == 2)
+            self.cb_bake_all.setChecked(bake["all"])
+            self.cb_bake_replace.setChecked(bake["replace"])
+            self.btn_bake.setText("Bake all copies" if bake["all"] else "Bake copy")
+            self.btn_bake_all.setText("Bake all for Vantage" if bake["all"] else "Bake for Vantage")
+        test = s.get("test")
+        if test is not None:
+            self.seg_test.set_value(test["scene"])
+            parts = []
+            for key, word in (("pass", "pass"), ("warn", "warn"), ("fail", "fail")):
+                if test[key]:
+                    parts.append("%d %s" % (test[key], word))
+            self.lbl_test.setText(" · ".join(parts))
 
     def show_cars(self):
         s = self.state
@@ -1063,26 +1295,8 @@ class CarRigPanel(QtWidgets.QWidget):
         s = self.state
         set_spin(self.sp_ray, s["ray"], unit)
         self.seg_ground.set_value(s["groundMode"])
-        picked = self.chip_group.checkedButton()
-        keep = picked.text() if picked is not None else None
-        for b in self.chip_group.buttons():
-            self.chip_group.removeButton(b)
-        while self.chips.count():
-            item = self.chips.takeAt(0)
-            if item.widget() is not None:
-                item.widget().deleteLater()
-        for name in s["grounds"]:
-            chip = QtWidgets.QToolButton()
-            chip.setObjectName("chip")
-            chip.setText(name)
-            chip.setCheckable(True)
-            chip.setToolTip("Click to highlight, then press - to take it off the list.")
-            chip.setChecked(name == keep)
-            self.chip_group.addButton(chip)
-            self.chips.addWidget(chip)
+        self.ground_chips.set_names(s["grounds"])
         self.lbl_no_ground.setVisible(not s["grounds"])
-        self.chip_box.setVisible(bool(s["grounds"]))
-        self.chip_box.updateGeometry()
 
     # ---- user actions -------------------------------------------------------------------------------------
 
@@ -1171,12 +1385,41 @@ class CarRigPanel(QtWidgets.QWidget):
         self.act("(MaxCarRig_UI.lbPaths.selection = %d; MaxCarRig_UI.doPathDel())" % i)
 
     def remove_ground(self):
-        b = self.chip_group.checkedButton()
-        if b is None:
+        i = self.ground_chips.picked()
+        if not i:
             self.lbl_status.setText("Click a ground object first.")
             return
-        i = self.chip_group.buttons().index(b) + 1
         self.act("(MaxCarRig_UI.lbGround.selection = %d; MaxCarRig_UI.doGroundDel())" % i)
+
+    def remove_edit_ground(self):
+        i = self.edit_chips.picked()
+        if not i:
+            self.lbl_status.setText("Click one of the rig's ground objects first.")
+            return
+        self.act("(MaxCarRig_Change.lbEditGround.selection = %d; MaxCarRig_Change.doEditDel())" % i)
+
+    def pick_edit_path(self):
+        self.lbl_status.setText("Pick the new spline in a viewport. Right-click or Esc cancels.")
+        self.act("(local o = pickObject filter:MaxCarRig_Change.isShape; if isValidNode o do MaxCarRig_Change.doEditPath o)")
+        self.lbl_status.setText("Ready")
+
+    def pick_edit_bottom(self):
+        if not self.state.get("editRig"):
+            self.lbl_status.setText("Select a rig rectangle first.")
+            return
+        self.lbl_status.setText("Pick the new BOTTOM in a viewport. Right-click or Esc cancels.")
+        self.act("(local o = pickObject(); if isValidNode o do MaxCarRig_Change.doEditBottom o)")
+        self.lbl_status.setText("Ready")
+
+    def set_offset(self, key):
+        if self._updating or self.state.get("edit") is None:
+            return
+        name = {"offSide": "side", "offFwd": "fwd", "offZ": "z"}[key]
+        v = self.sp_off[key].value()
+        if abs(v - self.state["edit"][name]) < 1e-6:
+            return
+        control = {"offSide": "spOffSide", "offFwd": "spOffFwd", "offZ": "spOffZ"}[key]
+        self.act("(MaxCarRig_Change.%s.value = %s; MaxCarRig_Change.offsetRigs #%s (%s))" % (control, v, key, v))
 
     def show_classic(self):
         self.act("MaxCarRig_showClassic()", refresh=False)

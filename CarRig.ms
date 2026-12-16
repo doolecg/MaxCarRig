@@ -1295,7 +1295,7 @@ buttonText:"SCR"
 
 		local toolVersion = "1.0.0"
 		-- The test build within a version, so a log or the About panel says exactly which file is loaded.
-		local toolBuild = "beta1"
+		local toolBuild = "beta2"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (
@@ -4092,6 +4092,28 @@ ca.metre = units.decodeValue "1m"
 			s += ",\"units\":" + jsStr (units.SystemType as string) + ",\"fps\":" + frameRate as string + \
 				",\"start\":" + (animationRange.start.frame as integer) as string + ",\"end\":" + (animationRange.end.frame as integer) as string + \
 				",\"editRig\":" + jsStr (if isValidNode MaxCarRig_editRoot then MaxCarRig_editRoot.name else "")
+			-- The right-hand panels keep their settings on their own rollouts.
+			if MaxCarRig_Change != undefined and MaxCarRig_Change.open do (
+				s += ",\"edit\":{\"grounds\":["
+				cnt = 0
+				for g in MaxCarRig_Change.lbEditGround.items do (
+					cnt += 1
+					s += (if cnt > 1 then "," else "") + jsStr g
+				)
+				s += "],\"label\":" + jsStr MaxCarRig_Change.lblEdit.text + ",\"mode\":" + MaxCarRig_Change.rbEditMode.state as string + \
+					",\"side\":" + jsNum MaxCarRig_Change.spOffSide.value + ",\"fwd\":" + jsNum MaxCarRig_Change.spOffFwd.value + \
+					",\"z\":" + jsNum MaxCarRig_Change.spOffZ.value + "}"
+			)
+			if MaxCarRig_Matte != undefined and MaxCarRig_Matte.open do
+				s += ",\"matte\":{\"mode\":" + MaxCarRig_Matte.rbMatte.state as string + ",\"first\":" + MaxCarRig_Matte.spMatteFirst.value as string + \
+					",\"last\":" + MaxCarRig_Matte.spMatteLast.value as string + "}"
+			if MaxCarRig_Bake != undefined and MaxCarRig_Bake.open do
+				s += ",\"bake\":{\"range\":" + MaxCarRig_Bake.rbBakeRange.state as string + ",\"from\":" + MaxCarRig_Bake.spBakeFrom.value as string + \
+					",\"to\":" + MaxCarRig_Bake.spBakeTo.value as string + ",\"all\":" + jsBool MaxCarRig_Bake.cbBakeAllRigs.checked + \
+					",\"replace\":" + jsBool MaxCarRig_Bake.cbBakeReplace.checked + "}"
+			if MaxCarRig_Test != undefined and MaxCarRig_Test.open do
+				s += ",\"test\":{\"scene\":" + MaxCarRig_Test.rbTestScene.state as string + ",\"pass\":" + MaxCarRig_Test.nPass as string + \
+					",\"warn\":" + MaxCarRig_Test.nWarn as string + ",\"fail\":" + MaxCarRig_Test.nFail as string + "}"
 			s + "}"
 		)
 		-- The panel's list selection: cur is the car with the focus (0 = none), cs every picked car, part 1-7 a part
@@ -4166,29 +4188,37 @@ ca.metre = units.decodeValue "1m"
 		on spOffFwd changed v do offsetRigs #offFwd v
 		on spOffZ changed v do offsetRigs #offZ v
 		on MaxCarRig_Change open do MaxCarRig_UI.showEditRig()
-		on btnEditAdd pressed do (
+		on btnEditAdd pressed do doEditAdd()
+		on btnEditDel pressed do doEditDel()
+		on pbEditBottom picked o do doEditBottom o
+		on btnEditMode pressed do doEditMode()
+		on btnEditSurf pressed do doEditSurf()
+		-- Every selected rig moves to the new spline (settings and keys kept), or the rig the panel follows.
+		on pbEditPath picked o do doEditPath o
+
+		-- Actions: the handlers above call these, and so does the PySide panel (CarRigUI.py).
+		fn doEditAdd = (
 			global MaxCarRig_editRoot
 			if selection.count == 0 then messageBox "Select the new ground objects in the viewport first, then press Add selected." title:"Car Rig"
 			else MaxCarRig_UI.doChange MaxCarRig_editRoot #add (for o in selection collect o)
 		)
-		on btnEditDel pressed do (
+		fn doEditDel = (
 			global MaxCarRig_editRoot
 			if MaxCarRig_Change.lbEditGround.selection > 0 do MaxCarRig_UI.doChange MaxCarRig_editRoot #remove MaxCarRig_Change.lbEditGround.selection
 		)
-		on pbEditBottom picked o do (
+		fn doEditBottom o = (
 			global MaxCarRig_editRoot
 			MaxCarRig_UI.doChange MaxCarRig_editRoot #bottom o
 		)
-		on btnEditMode pressed do (
+		fn doEditMode = (
 			global MaxCarRig_editRoot
 			MaxCarRig_UI.doChange MaxCarRig_editRoot #mode MaxCarRig_Change.rbEditMode.state
 		)
-		on btnEditSurf pressed do (
+		fn doEditSurf = (
 			global MaxCarRig_editRoot
 			MaxCarRig_UI.doChange MaxCarRig_editRoot #surface undefined
 		)
-		-- Every selected rig moves to the new spline (settings and keys kept), or the rig the panel follows.
-		on pbEditPath picked o do (
+		fn doEditPath o = (
 			global MaxCarRig_editRoot
 			local roots, done = #()
 			roots = for r in selection where getUserProp r "MaxCarRig" == true collect r
@@ -4241,7 +4271,14 @@ ca.metre = units.decodeValue "1m"
 			button btnBakeAll "Bake selected rigs for Vantage / .vrscene" width:488 height:32 offset:[0,4] \
 				tooltip:"Keys every car part (and rig cameras) on every frame, so V-Ray scene export and Vantage get plain keyframes, not script controllers."
 		)
-		on rbBakeRange changed s do (
+		on rbBakeRange changed s do doBakeRange s
+
+		on cbBakeAllRigs changed st do doBakeAllRigs st
+		on btnBake pressed do doBake()
+		on btnBakeAll pressed do doBakeAll()
+
+		-- Actions: the handlers above call these, and so does the PySide panel (CarRigUI.py).
+		fn doBakeRange s = (
 			spBakeFrom.enabled = (s == 2)
 			spBakeTo.enabled = (s == 2)
 			if s == 2 do (
@@ -4249,12 +4286,11 @@ ca.metre = units.decodeValue "1m"
 				spBakeTo.value = animationRange.end.frame as integer
 			)
 		)
-
-		on cbBakeAllRigs changed st do (
+		fn doBakeAllRigs st = (
 			btnBake.text = if st then "Bake a copy of every rig" else "Bake a copy of the selected rig"
 			btnBakeAll.text = if st then "Bake every rig for Vantage / .vrscene" else "Bake selected rigs for Vantage / .vrscene"
 		)
-		on btnBake pressed do (
+		fn doBake = (
 			global MaxCarRig_quiet
 			local all = for o in shapes where getUserProp o "MaxCarRig" == true and not o.isHidden collect o
 			if not cbBakeAllRigs.checked then MaxCarRig_UI.bakeCopy()
@@ -4269,7 +4305,7 @@ ca.metre = units.decodeValue "1m"
 				MaxCarRig_quiet = false
 			)
 		)
-		on btnBakeAll pressed do (
+		fn doBakeAll = (
 			if cbBakeAllRigs.checked do select (for o in shapes where getUserProp o "MaxCarRig" == true collect o)
 			MaxCarRig_UI.bakeAll()
 		)
@@ -4920,7 +4956,10 @@ ca.metre = units.decodeValue "1m"
 			)
 			if queryBox (msg + "\n\nThe full report is in the log. Open the log now?") title:"Car Rig self-test" do MaxCarRig_UI.openLog()
 		)
-		on btnSelfTest pressed do (
+		on btnSelfTest pressed do doSelfTest()
+
+		-- Actions: the handlers above call these, and so does the PySide panel (CarRigUI.py).
+		fn doSelfTest = (
 			local synthetic = rbTestScene.state == 1, go = true
 			if getSaveRequired() do go = checkForSave()
 			if go and queryBox ((if synthetic then "The test makes its own scene with three test cars." else "The test runs on this scene: it builds, changes, bakes and removes rigs here.") + \
