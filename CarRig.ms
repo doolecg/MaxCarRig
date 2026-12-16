@@ -41,7 +41,7 @@ buttonText:"SCR"
 		)
 	)
 
-	rollout MaxCarRig_UI "Cars: detect and build" width:540
+	rollout MaxCarRig_UI "Cars" width:540
 	(
 		-- PART 1. Tool state: what the dialog has picked so far.
 		local carNodes = #(), groundList = #(), wheelNodes = #(undefined, undefined, undefined, undefined)
@@ -1927,11 +1927,11 @@ ca.metre = units.decodeValue "1m"
 				spAhead, spSteer, spBank) do c.enabled = full
 			lbGround.items = for g in groundList where isValidNode g collect g.name
 		)
-		-- Fills the Change a built rig group from the rig it is following.
+		-- Fills the Edit rig panel from the rig it is following.
 		fn showEditRig = (
 			global MaxCarRig_editRoot
 			local r = MaxCarRig_editRoot, lblEdit, lbEditGround, ca
-			-- The panel's controls live on the Change a built rig panel, which may not be added yet.
+			-- The panel's controls live on the Edit rig panel, which may not be added yet.
 			if MaxCarRig_Change == undefined or not MaxCarRig_Change.open do return undefined
 			lblEdit = MaxCarRig_Change.lblEdit
 			lbEditGround = MaxCarRig_Change.lbEditGround
@@ -2074,7 +2074,7 @@ ca.metre = units.decodeValue "1m"
 			"10. To take the rig off, select it and press Remove selected rig. The car goes back\n" + \
 			"    to where it was before the rig; cameras stay.\n\n" + \
 			"11. Each car has a colour (its swatch in the list), and its rig is drawn in it. Change it\n" + \
-			"    with Rig colour. Render masks: MultiMatte panel, one ID for all cars or one per car;\n" + \
+			"    with Rig colour. Render masks panel: MultiMatte with one ID for all cars or one per car;\n" + \
 			"    change one car's ID with Matte ID. Reopening a scene lists its rigs again.\n\n" + \
 			"Something wrong? Press Open log and send the log.") title:("V1 Simple Car Rig " + toolVersion + " - Setup guide")
 
@@ -3157,7 +3157,7 @@ ca.metre = units.decodeValue "1m"
 			else rebuildRig root (nodesFrom (rawProp root "MaxCarRig_inPath"))[1] (for n in nodesFrom (rawProp root "MaxCarRig_inGrounds") where isValidNode n collect n)
 		)
 
-		-- Change a built rig: the panel follows the last rig selected, so ground objects can then be selected and
+		-- Edit rig: the panel follows the last rig selected, so ground objects can then be selected and
 		-- added without losing it. Each change rebuilds the rig at once (as Refresh does) with the new spline or
 		-- ground list.
 		fn rigGrounds r = for n in nodesFrom (rawProp r "MaxCarRig_inGrounds") where isValidNode n collect n
@@ -3256,10 +3256,10 @@ ca.metre = units.decodeValue "1m"
 	)
 
 	-- The rest of the tool as folding panels under the main one (all in one floater, see on execute).
-	rollout MaxCarRig_Change "Change a built rig" width:540
+	rollout MaxCarRig_Change "Edit rig" width:540
 	(
 		fn isShape o = superClassOf o == Shape
-		group "Change a built rig (select its rig rectangle first)"
+		group "Select a rig rectangle first"
 		(
 			label lblEdit "No rig selected" align:#left
 			listbox lbEditGround height:3 width:488
@@ -3329,7 +3329,7 @@ ca.metre = units.decodeValue "1m"
 	)
 
 	-- Render masks for the cars: V-Ray MultiMatte elements from each car's Object ID.
-	rollout MaxCarRig_Matte "MultiMatte (render masks)" width:540
+	rollout MaxCarRig_Matte "Render masks" width:540
 	(
 		group "MultiMatte for the cars in the list (V-Ray)"
 		(

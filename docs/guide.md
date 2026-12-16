@@ -59,7 +59,7 @@ The car can face any world direction. With both front wheels in the car's list, 
 
 ## 3. The tool window, top to bottom
 
-The tool is one window of folding panels: click a panel's title to open or close it. Cars: detect and build is open at the top, under a thin strip with the version; Change a built rig, Bake, Testing and About start folded.
+The tool is one window of folding panels: click a panel's title to open or close it. Cars is open at the top, under a thin strip with the version; Edit rig, Render masks, Bake, Testing and About start folded.
 
 ### Setup guide
 
@@ -105,7 +105,7 @@ A short version of this guide in a pop-up.
 - Refresh selected rig: rebuilds the selected rig from the same car, spline and ground, keeping every setting and your Progress keys. Use it after editing the car.
 - Remove selected rig: takes the rig off and puts the car back where it was, in its old groups and on its old layers. Cameras you added stay.
 
-### Change a built rig
+### Edit rig
 
 Select the rig's rectangle first. The panel then follows that rig, so you can select ground objects without losing it.
 
@@ -114,7 +114,7 @@ Select the rig's rectangle first. The panel then follows that rig, so you can se
 - New BOTTOM for this rig: place a helper where the car should meet the ground (at the current frame), then pick it. The rig is rebuilt with it, keeping settings and keys.
 - Offset from spline and ground: Side moves the car left (+) or right (-) of the spline, Forward moves it along the spline, Height lifts or drops it so it sits right on the road. They change every selected rig. With Auto Key on they set a key, so a car can drift across a lane or pull ahead. Rigs built before 0.26.1 need Refresh selected rig first.
 
-### MultiMatte (render masks)
+### Render masks (MultiMatte)
 
 For V-Ray. Works on every car in the Cars list.
 
@@ -171,7 +171,7 @@ The chosen preset stays showing. You can change any value after.
 - Look ahead and Max steer: as in the tool window.
 - Reverse along spline: drive from the last vertex to the first, nose first.
 - Path smoothing %: takes a smoother line through bends, cutting them a little like a real driver. 0 follows the spline exactly.
-- Offset Side, Forward, Height: the same offsets as in the tool's Change a built rig panel. All keyable.
+- Offset Side, Forward, Height: the same offsets as in the tool's Edit rig panel. All keyable.
 - Ease in / out, Start frames, Stop frames: the car pulls away from rest and brakes to a stop, still leaving and arriving on your Progress keys.
 - Speed now: the car's speed at the current frame, in km/h and mph.
 - Measure speed: finds the top speed over the run.
@@ -185,7 +185,7 @@ The chosen preset stays showing. You can change any value after.
 
 ### Ground and spline
 
-The same ground and spline controls as Change a built rig, plus Show helpers and Update rig from helpers (section 5).
+The same ground and spline controls as the Edit rig panel, plus Show helpers and Update rig from helpers (section 5).
 
 ### Wheels
 

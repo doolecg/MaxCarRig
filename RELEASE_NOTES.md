@@ -3,11 +3,12 @@
 ## New
 - Car colours: every car in the Cars list gets its own colour, shown as a square before its name, and its rig (rectangle, BOTTOM, aim, wheel helpers, tyre outlines, camera mounts) is drawn in it. Rig colour changes it for the selected car. Refresh keeps it.
 - Rigs in the scene are listed: when the tool opens and when a scene is opened, every rig is read back into the Cars list with its parts, colour and ID. Rigs built before 0.27 get a colour the first time.
-- MultiMatte panel (V-Ray): one ID for all cars or one ID per car. Sets each car's Object ID and adds CarRig_MultiMatte_... render elements, three IDs each.
+- Render masks panel (V-Ray MultiMatte): one ID for all cars or one ID per car. Sets each car's Object ID and adds CarRig_MultiMatte_... render elements, three IDs each.
 - Matte ID in the Cars panel changes one car's ID afterwards; the MultiMatte elements follow.
 
 ## Changed
 - Auto detect cars keeps built cars in the list instead of clearing it.
+- Shorter panel names: Cars, Edit rig, Render masks, Bake, Testing, About. The V1 strip sits above them and can't be folded away.
 
 ---
 
