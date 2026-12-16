@@ -18,6 +18,7 @@
 - Rig colours are kept on the rig and drawn again whenever the list is read, so they can't drift.
 - Shorter panel names: Cars, Edit rig, Render masks, Bake, Testing, About. The V1 strip sits above them and can't be folded away.
 - Edit rig: Rig mode and Change rig mode switch a built rig between Simple, Body and Per wheel (settings and keys kept). Refresh keeps the rig's mode.
+- Self-test: with no CAR SURFACE names, it finds the ground under the cars' paths and builds Per wheel; Remove rig check only counts the removed rigs' helpers; matte ID shows none until set.
 - Fixed: the self-test stopped at once on Max 2026 ("Unknown property: tagOf in Scene"); its counts no longer sit inside larger expressions.
 - Self-test (Testing panel): runs every feature on a test scene or your own scene (held and put back), logs PASS, WARN or FAIL per step, timings, and tyre-to-ground gaps.
 - Layout tidied: one button size scale, even spacing. Build all cars and Bake all rigs are now an All cars / All rigs tick box beside the single buttons.

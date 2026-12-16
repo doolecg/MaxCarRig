@@ -4053,7 +4053,7 @@ ca.metre = units.decodeValue "1m"
 			best
 		)
 		fn rigInfo root = (
-			local ca = MaxCarRig_UI.rigParams root, mode = getUserProp root "MaxCarRig_inMode", cars, wheels, grounds, path, s
+			local ca = MaxCarRig_UI.rigParams root, mode = getUserProp root "MaxCarRig_inMode", cars, wheels, grounds, path, s, h
 			cars = rigNodes root "MaxCarRig_inCars"
 			wheels = rigNodes root "MaxCarRig_inWheels"
 			grounds = rigNodes root "MaxCarRig_inGrounds"
@@ -4061,7 +4061,8 @@ ca.metre = units.decodeValue "1m"
 			s = root.name + ": mode " + (if isKindOf mode Integer and mode >= 1 and mode <= 3 then MaxCarRig_UI.modeNames[mode] else mode as string)
 			s += ", car " + MaxCarRig_UI.names cars + ", wheels " + wheels.count as string + ", grounds " + grounds.count as string
 			s += ", path " + (if path.count > 0 then path[1].name else "MISSING")
-			s += ", colour " + root.wirecolor as string + ", matte ID " + (getUserProp root "MaxCarRig_matteID") as string
+			h = getUserProp root "MaxCarRig_matteID"
+			s += ", colour " + root.wirecolor as string + ", matte ID " + (if h == undefined or h == 0 then "none" else h as string)
 			if ca != undefined do
 				s += ", proxy " + (try (ca.proxyOn as string) catch ("?")) + ", collision detail " + (try (ca.tyreSteps as string) catch ("?")) + \
 					", speed " + (try (if ca.speedLocked then ca.speedSet as string + (if ca.speedUnit == 2 then " mph" else " km/h") else "from keys") catch ("?"))
@@ -4149,11 +4150,31 @@ ca.metre = units.decodeValue "1m"
 			#(p1, p2, van)
 		)
 
+		-- Ground for Per wheel when the scene names none: whatever rays straight down from the cars' paths hit
+		-- first (road, kerbs, paving), leaving out the cars and rigs.
+		fn findGroundUnder paths skip = (
+			local res = #(), pt, hits, best, bestZ, up = units.decodeValue "5m"
+			for sp in paths where isValidNode sp do (
+				for si = 0 to 40 do (
+					pt = lengthInterp sp 1 (si / 40.0)
+					hits = intersectRayScene (ray (pt + [0, 0, up]) [0, 0, -1])
+					best = undefined
+					bestZ = -1e30
+					for hh in hits where isValidNode hh[1] and superClassOf hh[1] == GeometryClass and not hh[1].isHidden and \
+						findItem skip hh[1] == 0 and not (MaxCarRig_UI.inRig hh[1]) and getUserProp hh[1] "MaxCarRig" != true and hh[2].pos.z > bestZ do (
+						best = hh[1]
+						bestZ = hh[2].pos.z
+					)
+					if best != undefined and findItem res best == 0 do append res best
+				)
+			)
+			res
+		)
 		fn selfTest synthetic = (
 			global MaxCarRig_quiet, MaxCarRig_editRoot
 			local t0, tAll, mv, rigs, root, ca, ci, msg, good, samples, made, bodies, col, ids, parts
 			local hidList, prox, wheels, grounds, path, body, z0, z1, oldRoot, oldMode, newMode, res, picked, cs, bakedBefore, bakedAfter, bakedCopy, live
-			local nSurf, nPaths, nw, keepRange, keepFrom, keepTo, keepReplace, redrawOn, redrawOff, steps0, n0, built, sel, used, wasSlider, held = false, cars, keepMode
+			local skip, nSurf, nPaths, nw, helpers, h, nLeft, nHelp, nHid, found, keepRange, keepFrom, keepTo, keepReplace, redrawOn, redrawOff, steps0, n0, built, sel, used, wasSlider, held = false, cars, keepMode
 			nPass = 0
 			nWarn = 0
 			nFail = 0
@@ -4266,6 +4287,18 @@ ca.metre = units.decodeValue "1m"
 						MaxCarRig_UI.spCarSpeed.value = 0.0
 						MaxCarRig_UI.picks = #()
 						tCheck "Speed before rigging" ((MaxCarRig_UI.carSpeed cs[1]) != undefined) ("car " + cs[1] as string + ": " + (MaxCarRig_UI.carSpeed cs[1]) as string)
+					)
+					-- Per wheel needs ground: an empty ground list is filled from what lies under the cars' paths.
+					if MaxCarRig_UI.groundList.count == 0 and cs.count > 0 do (
+						found = #()
+						for li in cs where isValidNode MaxCarRig_UI.carList[li][1][7] and findItem found MaxCarRig_UI.carList[li][1][7] == 0 do append found MaxCarRig_UI.carList[li][1][7]
+						skip = #()
+						for li = 1 to MaxCarRig_UI.carList.count do join skip (MaxCarRig_UI.carParts li)
+						found = findGroundUnder found skip
+						MaxCarRig_UI.groundList = found
+						MaxCarRig_UI.rbGround.state = 1
+						MaxCarRig_UI.refreshUI()
+						tRes (if found.count > 0 then "INFO" else "WARN") "Ground for Per wheel" (if found.count > 0 then "found under the paths: " + MaxCarRig_UI.names found else "nothing found under the paths, cars will build in Body mode")
 					)
 					MaxCarRig_UI.rbMode.state = 3
 					MaxCarRig_UI.builtNow = #()
@@ -4507,14 +4540,27 @@ ca.metre = units.decodeValue "1m"
 				try (
 					rigs = sceneRigs()
 					if not synthetic and rigs.count > 1 do rigs = #(rigs[1])
+					-- Only these rigs' own helpers count: other rigs keep theirs (their aim nulls sit outside the rig).
 					cars = #()
-					for rr in rigs do join cars (rigNodes rr "MaxCarRig_inCars")
+					helpers = #()
+					for rr in rigs do (
+						join cars (rigNodes rr "MaxCarRig_inCars")
+						for o in MaxCarRig_UI.withDescendants #(rr) where getUserProp o "MaxCarRig_helper" == true do append helpers o
+						h = getUserProp rr "MaxCarRig_aim"
+						if h != undefined do (
+							o = maxOps.getNodeByHandle h
+							if isValidNode o do append helpers o
+						)
+					)
 					for rr in rigs do MaxCarRig_UI.removeRig rr
-					good = true
-					for rr in rigs where isValidNode rr do good = false
-					for o in objects where (getUserProp o "MaxCarRig_proxy" == true or getUserProp o "MaxCarRig_helper" == true) and not (MaxCarRig_UI.inRig o) do good = false
-					for o in MaxCarRig_UI.withDescendants cars where getUserProp o "MaxCarRig_proxyHid" == true or o.isHidden do good = false
-					tCheck "Remove rig" good (rigs.count as string + " rig(s) removed, cars visible, no helpers left")
+					nLeft = 0
+					for rr in rigs where isValidNode rr do nLeft += 1
+					nHelp = 0
+					for o in helpers where isValidNode o do nHelp += 1
+					nHid = 0
+					for o in MaxCarRig_UI.withDescendants cars where isValidNode o and (getUserProp o "MaxCarRig_proxyHid" == true or o.isHidden) do nHid += 1
+					tCheck "Remove rig" (nLeft == 0 and nHelp == 0 and nHid == 0) (rigs.count as string + " rig(s): " + nLeft as string + " rigs left, " + \
+						nHelp as string + " of " + helpers.count as string + " helpers left, " + nHid as string + " car objects still hidden")
 				) catch (tFail "Remove rig" (getCurrentException()))
 			) catch (
 				tFail "Self-test stopped" (getCurrentException())
