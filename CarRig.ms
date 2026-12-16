@@ -898,9 +898,10 @@ buttonText:"SCR"
 				realistic type:#boolean ui:cbRealistic default:true
 				bodyFollow type:#float ui:spFollow default:1.0
 				bodyLag type:#float ui:spLag default:3.0
-				proxyOn type:#boolean ui:cbProxyOn default:true
+				-- Viewport proxy on (car shape) or off (car mesh); switched from the display panel by the tool.
+				proxyOn type:#boolean default:true
 			)
-			parameters pChange rollout:rChange
+			parameters pChange rollout:rDisplay
 			(
 				showHelpers type:#boolean ui:cbHelpers default:true
 			)
@@ -1016,6 +1017,45 @@ buttonText:"SCR"
 			-- it into km/h and mph from the scene units. Set run from speed moves only the last Progress key so the
 			-- car cruises at that speed along this spline, allowing for the ease in and out. The first key stays where
 			-- it is (frame 0 if there are no keys yet).
+			-- What the viewports show for this rig: the proxy (a car shape and cylinder wheels, quick to draw) or the
+			-- car mesh, and whether the rig helpers show. Renders always use the real car.
+			rollout rDisplay "Car Rig: display"
+			(
+				radiobuttons rbDisplay "Viewports show" labels:#("Proxy (fast)", "Car mesh") columns:2 align:#left
+				checkbox cbHelpers "Show rig helpers"
+				fn rigNode =
+				(
+					local m = custAttributes.getOwner this
+					if m == undefined then undefined else (for n in refs.dependentNodes m where isValidNode n collect n)[1]
+				)
+				on rDisplay open do rbDisplay.state = if proxyOn then 1 else 2
+				on rbDisplay changed st do
+				(
+					global MaxCarRig_setProxy
+					if MaxCarRig_setProxy != undefined then MaxCarRig_setProxy this (st == 1)
+					else
+					(
+						messageBox "Open the Car Rig tool once (the SCR button), then switch the display." title:"Car Rig"
+						rbDisplay.state = if proxyOn then 1 else 2
+					)
+				)
+				-- Hides or shows every rig helper (steer, bank, suspension, spin, tyre shapes, aim). The rig rectangle
+				-- stays so the rig can still be selected, and the proxy stays (it is the car in the viewports).
+				on cbHelpers changed state do
+				(
+					local r = rigNode(), all, h, i
+					if r != undefined do
+					(
+						all = #(r)
+						i = 1
+						while i <= all.count do (join all (for c in all[i].children collect c); i += 1)
+						h = getUserProp r "MaxCarRig_aim"
+						if h != undefined do append all (maxOps.getNodeByHandle h)
+						for n in all where isValidNode n and getUserProp n "MaxCarRig_helper" == true and getUserProp n "MaxCarRig_proxy" != true do n.isHidden = not state
+					)
+				)
+			)
+
 			rollout rDrive "Car Rig: drive and speed"
 			(
 				local readSpeed
@@ -1158,7 +1198,6 @@ buttonText:"SCR"
 				button btnDel "Remove from list" width:140
 				button btnSurf "Add CAR SURFACE" width:140
 				pickbutton pbPath "Pick new spline" filter:isShape width:140
-				checkbox cbHelpers "Show helpers"
 				-- After moving or resizing a tyre shape (..._CarRig_Tyre..) or moving BOTTOM, rebuild the rig from them.
 				button btnUpdate "Update rig from helpers" width:140
 				fn rigNode =
@@ -1169,7 +1208,10 @@ buttonText:"SCR"
 				fn listGrounds =
 				(
 					local r = rigNode(), txt
-					txt = if r == undefined then undefined else getUserProp r "MaxCarRig_inGrounds"
+					-- Read as raw text: getUserProp tries to turn "n12_15" into a value and gives nothing back.
+					if r != undefined do
+						for l in filterString (getUserPropBuffer r) "\r\n" where matchPattern l pattern:"MaxCarRig_inGrounds*=*" do
+							txt = trimLeft (substring l ((findString l "=") + 1) -1)
 					lbGround.items = if txt == undefined then #() else \
 						for h in filterString (txt as string) "n_" where isValidNode (maxOps.getNodeByHandle (h as integer)) collect (maxOps.getNodeByHandle (h as integer)).name
 				)
@@ -1181,21 +1223,6 @@ buttonText:"SCR"
 					else MaxCarRig_changeLater (rigNode()) action arg
 				)
 				on rChange open do listGrounds()
-				-- Hides or shows every rig helper (steer, bank, suspension, spin, tyre shapes, aim); the green rig
-				-- rectangle stays so the rig can still be selected.
-				on cbHelpers changed state do
-				(
-					local r = rigNode(), all, h, i
-					if r != undefined do
-					(
-						all = #(r)
-						i = 1
-						while i <= all.count do (join all (for c in all[i].children collect c); i += 1)
-						h = getUserProp r "MaxCarRig_aim"
-						if h != undefined do append all (maxOps.getNodeByHandle h)
-						for n in all where isValidNode n and getUserProp n "MaxCarRig_helper" == true do n.isHidden = not state
-					)
-				)
 				on pbAdd picked o do ask #add #(o)
 				on btnDel pressed do if lbGround.selection > 0 do ask #remove lbGround.selection
 				on btnSurf pressed do ask #surface undefined
@@ -1220,15 +1247,6 @@ buttonText:"SCR"
 				checkbox cbRealistic "Realistic motion"
 				spinner spFollow "Follow" range:[0, 1, 1] fieldwidth:64
 				spinner spLag "Lag frames" range:[0, 12, 3] fieldwidth:64
-				-- Viewport proxy: a simple car shape and cylinder wheels stand in for the car in the viewports, so
-				-- heavy car models stop slowing playback. Renders use the real car. The tool does the switching.
-				checkbox cbProxyOn "Viewport proxy (car shape)"
-				on cbProxyOn changed st do
-				(
-					global MaxCarRig_setProxy
-					if MaxCarRig_setProxy != undefined then MaxCarRig_setProxy this st
-					else messageBox "Open the Car Rig tool once (the SCR button), then switch the proxy." title:"Car Rig"
-				)
 			)
 
 			-- Cameras that ride with the car. Add camera makes one behind and above the car; move and turn it
@@ -1863,41 +1881,42 @@ ca.metre = units.decodeValue "1m"
 				tooltip:"Select the car in the list, then pick the helper (or any object) that marks the bottom of the car."
 			button btnMakeBottom "Make BOTTOM now (then move it)" width:240 height:26 \
 				tooltip:"Makes a BOTTOM helper at the lowest point of the selected car and selects it, so you can move it before building."
-			-- Each car has its own colour (the swatch in the list), and its rig's helpers are drawn in it.
-			-- The Matte ID is the car's Object ID, which MultiMatte render elements pick up.
-			colorpicker cpCar "Rig colour" color:(color 255 91 35) modal:false width:200 height:22 across:2 offset:[0,4] enabled:false \
-				tooltip:"The selected car's colour. Its rig's helpers (rectangle, BOTTOM, wheel helpers, tyre outlines) are drawn in it."
-			spinner spMatte "Matte ID (Object ID)" type:#integer range:[0, 999, 0] fieldwidth:40 offset:[0,7] enabled:false \
-				tooltip:"The selected car's Object ID (G-Buffer). 0 = none. MultiMatte render elements are updated to match."
-			-- Speed set here is used when the car is built (like Set run from speed on the rig); a built car's rig
-			-- changes at once. 0 keeps the default: the car drives the whole spline over the timeline.
-			spinner spCarSpeed "Speed (0 = fit timeline)" range:[0, 500, 0] fieldwidth:44 across:2 align:#left offset:[0,4] enabled:false \
-				tooltip:"The selected cars' speed. Used when they are built; a built car's rig changes at once (its last Progress key moves)."
-			dropdownlist ddCarUnit items:#("km/h", "mph") selection:2 width:70 align:#left offset:[0,2] enabled:false
 		)
-		-- Paths: pick one spline or several, then put the cars on them. One path: every car drives it. Several: the
+		-- Settings for the car selected in the list, or for every picked car (Ctrl+click, Shift+click). Each car has
+		-- its own colour (the swatch in the list) and its rig is drawn in it. Matte ID is the car's Object ID for
+		-- MultiMatte. Speed is used when the car is built (like Set run from speed); a built rig changes at once.
+		group "Selected cars (Ctrl+click or Shift+click to pick several)"
+		(
+			colorpicker cpCar "Colour" color:(color 255 91 35) modal:false width:200 height:22 across:2 align:#left enabled:false \
+				tooltip:"The car's colour. Its rig (rectangle, BOTTOM, helpers, tyre outlines, proxy) is drawn in it."
+			spinner spMatte "Matte ID" type:#integer range:[0, 999, 0] fieldwidth:44 align:#right offset:[0,3] enabled:false \
+				tooltip:"The car's Object ID (G-Buffer) for MultiMatte. 0 = none. The tool's MultiMatte elements follow."
+			spinner spCarSpeed "Speed (0 = fit timeline)" range:[0, 500, 0] fieldwidth:44 across:2 align:#left offset:[0,4] enabled:false \
+				tooltip:"Used when the car is built; a built car's rig changes at once (its last Progress key moves)."
+			dropdownlist ddCarUnit items:#("km/h", "mph") selection:2 width:70 align:#right offset:[0,2] enabled:false
+		)
+		-- Paths: pick one spline or several and the cars go on them. One path: every car drives it. Several: the
 		-- cars are shuffled and dealt out in turn, so each path gets a random, even share.
 		group "Paths"
 		(
-			button btnPaths "Put cars on selected splines" width:158 height:26 across:3 \
+			button btnPaths "Put cars on selected splines" width:240 height:28 across:2 \
 				tooltip:"Select one or more splines in the viewport, then press this. One path: every car drives it. Several: cars are spread over them at random, evenly."
-			button btnSpread "Shuffle cars again" width:158 height:26 \
-				tooltip:"Deals the cars out over the picked paths again, in a new random order."
-			checkbox cbSpreadBuilt "Built rigs too" checked:true offset:[8,5] \
-				tooltip:"Also moves cars that are already rigged to their new path (each rig is rebuilt, settings and keys kept)."
-			checkbox cbSpreadGap "With random start points" checked:true align:#left across:2 offset:[0,4] \
-				tooltip:"Put cars on paths also gives each car a random start point along its path."
-			button btnStarts "Random start points" width:240 height:26 \
+			button btnStarts "Random start points" width:240 height:28 \
 				tooltip:"Gives the picked cars (or all cars) a random start point along the path they have now, without changing paths. Built rigs move at once."
+			checkbox cbSpreadBuilt "Built rigs too" checked:true across:3 offset:[0,4] \
+				tooltip:"Also moves cars that are already rigged to their new path (each rig is rebuilt, settings and keys kept)."
+			checkbox cbSpreadGap "With random starts" checked:true offset:[0,4] \
+				tooltip:"Putting cars on paths also gives each car a random start point along its path."
+			button btnSpread "Shuffle again" width:150 height:22 align:#right \
+				tooltip:"Deals the cars out over the picked paths again, in a new random order."
 			label lblPaths "No paths picked." align:#left width:488
 		)
-		-- Playback speed. Proxies: every car mesh is drawn as its bounding box in the viewports (Display as Box),
-		-- like Forest Pack's box proxies; renders still use the full mesh. Fast preview: every rig's Collision detail
-		-- drops to 4 rays per tyre, the main per-frame cost of the ground scripts; untick it before the final render.
-		group "Playback speed (all cars)"
+		-- Viewport: proxies stand in for the cars (a car shape and cylinder wheels; renders use the real car), and
+		-- Fast preview drops every rig's Collision detail to 4 rays per tyre. Untick Fast preview for final renders.
+		group "Viewport (all rigs)"
 		(
-			checkbox cbProxy "Car-shaped proxies (renders real car)" checked:true across:2 \
-				tooltip:"Every rig shows a simple car shape with cylinder wheels in the viewports instead of the real car. Renders use the real car. Each rig can switch its own on the Car Rig modifier (body panel)."
+			checkbox cbProxy "Show proxies (renders use the real car)" checked:true across:2 \
+				tooltip:"Every rig shows a simple car shape with cylinder wheels instead of the real car. Each rig can choose for itself on its Car Rig modifier (display panel)."
 			checkbox cbFast "Fast preview (low tyre detail)" \
 				tooltip:"Sets every rig's Collision detail to 4 for quicker playback and keeps the old value. Untick before rendering or baking."
 		)
@@ -2759,6 +2778,14 @@ ca.metre = units.decodeValue "1m"
 			)
 			c
 		)
+		-- A rig's saved car colour, or undefined.
+		fn savedColour root = (
+			local t = rawProp root "MaxCarRig_colour", v
+			if t == undefined then undefined else (
+				v = for x in filterString t "c_" collect (x as integer)
+				if v.count == 3 and (for x in v where x == undefined collect x).count == 0 then color v[1] v[2] v[3] else undefined
+			)
+		)
 		fn newEntry sl parts = #(sl, "", parts, freeColour(), 0, undefined)
 
 		-- Draws a rig in its car's colour: the rig rectangle, every rig helper (aim, bank, steer, spin, suspension,
@@ -2766,6 +2793,8 @@ ca.metre = units.decodeValue "1m"
 		fn paintRig root col = (
 			local h
 			if isValidNode root do (
+				-- Kept as text too ("c255_91_35"), so the car's colour survives anything that resets the rectangle's.
+				setUserProp root "MaxCarRig_colour" ("c" + (col.r as integer) as string + "_" + (col.g as integer) as string + "_" + (col.b as integer) as string)
 				root.wirecolor = col
 				for n in withDescendants #(root) where getUserProp n "MaxCarRig_helper" == true do n.wirecolor = col
 				h = getUserProp root "MaxCarRig_aim"
@@ -2931,10 +2960,13 @@ ca.metre = units.decodeValue "1m"
 		fn syncScene = (
 			local rigs, cars, w, b, sp, sl, col, id, hit, ca, spd
 			rigs = for r in shapes where getUserProp r "MaxCarRig" == true and rawProp r "MaxCarRig_inCars" != undefined collect r
+			-- Every listed rig is drawn in its car's colour again, whatever reset it.
+			for e in carList where isValidNode e[6] do paintRig e[6] e[4]
 			for e in carList where e[6] != undefined and not isValidNode e[6] do (
 				hit = if isValidNode e[1][1] then (for r in rigs where findItem (nodesFrom (rawProp r "MaxCarRig_inCars")) e[1][1] != 0 collect r)[1] else undefined
 				e[6] = hit
 				e[2] = if hit == undefined then "" else ("built " + hit.name)
+				if hit != undefined do paintRig hit e[4]
 			)
 			for r in rigs where (for e in carList where e[6] == r collect e).count == 0 do (
 				cars = for n in nodesFrom (rawProp r "MaxCarRig_inCars") where isValidNode n collect n
@@ -2944,15 +2976,14 @@ ca.metre = units.decodeValue "1m"
 					sp = (nodesFrom (rawProp r "MaxCarRig_inPath"))[1]
 					sl = #((topLevel cars)[1], undefined, undefined, undefined, undefined, (if isValidNode b then b else undefined), (if isValidNode sp then sp else undefined))
 					for i = 1 to 4 where i <= w.count do sl[i + 1] = w[i]
-					if r.wirecolor == oldRigColour then (
-						col = freeColour()
-						paintRig r col
-					) else col = r.wirecolor
+					col = savedColour r
+					if col == undefined do col = if r.wirecolor == oldRigColour then freeColour() else r.wirecolor
 					id = getUserProp r "MaxCarRig_matteID"
 					if classOf id != Integer do id = 0
 					ca = rigParams r
 					spd = if ca != undefined and (try (ca.speedLocked) catch (false)) then #(ca.speedSet, ca.speedUnit) else undefined
 					append carList #(sl, ("built " + r.name), cars, col, id, r, undefined, spd)
+					paintRig r col
 					logLine ("Found rig in scene: " + r.name + ", car " + sl[1].name + (if id > 0 then (", ID " + id as string) else ""))
 				)
 			)

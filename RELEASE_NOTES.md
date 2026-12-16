@@ -7,12 +7,15 @@
 - Random IDs in Render masks: each car gets a random ID in a range (all different while the range allows).
 - Paths: pick one spline or several and Put cars on paths. One path: every car drives it. Several: cars are spread over them at random, evenly. Built rigs too moves rigged cars (rebuilt, settings and keys kept). Random start points puts each car at a random point in the first 70% of its path, never on top of another car (the Forward offset).
 - Pick several cars in the list (Ctrl+click, Shift+click): Remove car, Build selected car, Rig colour and Matte ID act on all of them, and their rigs are selected for Edit rig.
-- Playback speed: car-shaped viewport proxies (body and cylinder wheels, never render; the real car is hidden in viewports and shown for renders), switchable per rig on the modifier; Fast preview (Collision detail 4 on every rig, old value kept, also applied to rigs built while it is on).
+- Playback speed: car-shaped viewport proxies (body and cylinder wheels, never render; the real car is hidden in viewports and shown for renders), switchable per rig on the modifier's new display panel (Proxy or Car mesh, plus Show rig helpers); Fast preview (Collision detail 4 on every rig, old value kept, also applied to rigs built while it is on).
 - Speed before rigging: set km/h or mph for the selected or picked cars; used at build (like Set run from speed), applied at once to built cars.
 - Matte ID in the Cars panel changes one car's ID afterwards; the MultiMatte elements follow.
 
 ## Changed
 - Auto detect cars keeps built cars in the list instead of clearing it.
+- Cars panel tidied: a Selected cars box (colour, Matte ID, speed), Paths and Viewport boxes.
+- Fixed: the Car Rig modifier's Ground list was always empty.
+- Rig colours are kept on the rig and drawn again whenever the list is read, so they can't drift.
 - Shorter panel names: Cars, Edit rig, Render masks, Bake, Testing, About. The V1 strip sits above them and can't be folded away.
 
 ---

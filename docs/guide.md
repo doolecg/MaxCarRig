@@ -75,7 +75,7 @@ A short version of this guide in a pop-up.
 - Colours: every car gets its own colour, shown as a square before its name. Its rig (rectangle, BOTTOM, aim, wheel helpers, tyre outlines, camera mounts) is drawn in that colour, so you can tell the rigs apart in the viewport. Select a car and use Rig colour to change it.
 - Matte ID: the selected car's Object ID, for render masks (see MultiMatte below). 0 means none.
 - Several cars at once: Ctrl+click cars in the list to pick or drop them, Shift+click to pick a run. Remove car, Build selected car, Rig colour and Matte ID then act on all of them. Picking several rigged cars also selects their rigs in the scene, so Edit rig's offsets and New spline change them together.
-- Playback speed: Car-shaped proxies (on by default) shows each rig as a simple car shape with cylinder wheels in the car's colour instead of the real car; renders use the real car (two callbacks saved in the scene show it again while rendering). Each rig can switch its own on the Car Rig modifier's body panel (Viewport proxy). Turn proxies off before a Vantage live link or .vrscene export, which may not run those callbacks. Fast preview sets every rig's Collision detail to 4 for quicker playback and keeps the old value; untick it before rendering or baking. For the smoothest playback, bake (section 9).
+- Viewport (all rigs): Show proxies (on by default) shows each rig as a simple car shape with cylinder wheels in the car's colour instead of the real car; renders use the real car (two callbacks saved in the scene show it again while rendering). Each rig can choose for itself on its Car Rig modifier's display panel (Viewports show: Proxy or Car mesh). Turn proxies off before a Vantage live link or .vrscene export, which may not run those callbacks. Fast preview sets every rig's Collision detail to 4 for quicker playback and keeps the old value; untick it before rendering or baking. For the smoothest playback, bake (section 9).
 - Speed: set a speed (km/h or mph) for the selected or picked cars before building; the car is built to drive its spline at that speed, like Set run from speed on the rig. On a built car the rig changes at once. 0 keeps the default (the whole spline over the timeline).
 - Paths: select one or more splines in the viewport and press Use selected splines. Put cars on paths then gives every car in the list a path: with one path they all drive it; with several, the cars are shuffled and dealt out in turn, so each path gets a random, even share. Cars already rigged only move when Built rigs too is ticked (each is rebuilt on its new path, settings and keys kept). With random start points ticked, each car starts at a random point in the first 70% of its path, and cars sharing a path never start on top of each other (each gets its own stretch). The start point is the rig's Forward offset, so you can change it later in Edit rig. Built rigs too is on by default. To shuffle start points without changing paths, pick cars (or none for all) and press Random start points.
 - Rigs already in the scene are listed when the tool opens and when you open another scene, with their colour, ID and parts, so a scene you come back to shows what is what. Rigs built before 0.27 get a colour the first time they are listed.
@@ -153,7 +153,7 @@ The car runs from the start to the end of the spline over the timeline. Scrub th
 
 In Per wheel mode, the tyre outlines are what touch the ground. If a wheel sinks into the road or floats above it:
 
-1. Select the rig and tick Show helpers on the "ground and spline" panel of its Car Rig modifier.
+1. Select the rig and tick Show rig helpers on the "display" panel of its Car Rig modifier.
 2. Move or resize each tyre outline so it hugs its tyre.
 3. Move BOTTOM if the whole car sits too high or low.
 4. Press Update rig from helpers. Your fitted outlines are kept on every later Refresh.
@@ -190,7 +190,11 @@ The chosen preset stays showing. You can change any value after.
 
 ### Ground and spline
 
-The same ground and spline controls as the Edit rig panel, plus Show helpers and Update rig from helpers (section 5).
+The same ground and spline controls as the Edit rig panel, plus Update rig from helpers (section 5). The Ground list shows the rig's ground objects.
+
+### Display
+
+Viewports show: Proxy (a car shape and cylinder wheels, quick to draw) or Car mesh. Renders always use the real car. Show rig helpers hides or shows the steer, bank, suspension, spin and tyre helpers.
 
 ### Wheels
 
