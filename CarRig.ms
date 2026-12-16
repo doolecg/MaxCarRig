@@ -2605,8 +2605,11 @@ ca.metre = units.decodeValue "1m"
 		)
 		fn dnColour r g b = (dotNetClass "System.Drawing.Color").FromArgb r g b
 		-- The selected list entry as #(car) or #(car, part), or undefined.
+		-- The list only exists while the tool window is open. Rigs are also rebuilt from their own modifier panel
+		-- with the tool closed, and those rebuilds update the list, so every list function checks this first.
+		fn listOpen = MaxCarRig_UI.open
 		fn chosen = (
-			local n = tv.SelectedNode
+			local n = if listOpen() then tv.SelectedNode else undefined
 			if n == undefined then undefined else for x in filterString (n.Tag as string) "_" collect (x as integer)
 		)
 		fn isBuilt c = matchPattern carList[c][2] pattern:"built*"
@@ -2683,6 +2686,7 @@ ca.metre = units.decodeValue "1m"
 			b
 		)
 		fn fillTree = (
+			if not listOpen() do return undefined
 			local tn, sn, sl, miss, n, txt, sel = chosen()
 			if swatches == undefined do (
 				swatches = dotNetObject "System.Windows.Forms.ImageList"
@@ -2732,6 +2736,7 @@ ca.metre = units.decodeValue "1m"
 		)
 		-- Shows which cars are picked, without rebuilding the list.
 		fn paintPicks = (
+			if not listOpen() do return undefined
 			local tn, none = (dotNetClass "System.Drawing.Color").Empty
 			for c = 1 to amin tv.Nodes.Count carList.count do (
 				tn = tv.Nodes.Item[c - 1]
@@ -2747,6 +2752,7 @@ ca.metre = units.decodeValue "1m"
 		)
 		-- The colour and Matte ID controls follow the car selected in the list.
 		fn showCarProps = (
+			if not listOpen() do return undefined
 			local p = chosen()
 			local has = p != undefined and p[1] <= carList.count
 			cpCar.enabled = has
