@@ -8,6 +8,7 @@
 - Detect and Add selected sit at the top of the Cars box; Guide is a small button at the top.
 - Selected car: colour, ID, speed, unit and frames on one line.
 - Build strip at the bottom: mode (Simple, Body, Per wheel), All cars, then Build, Refresh and Remove, then Own layers, Proxies and Fast preview. The scene's units, frame rate and frame range show under it.
+- The V1 strip at the top is gone; the version shows in the window title and About.
 - Button names are shorter: Detect, Add selected, Build, Refresh, Remove (Build all, Refresh all, Remove all with All cars ticked).
 
 ## New
@@ -31,7 +32,7 @@
 - Auto detect cars keeps built cars in the list instead of clearing it.
 - Fixed: the Car Rig modifier's Ground list was always empty.
 - Rig colours are kept on the rig and drawn again whenever the list is read, so they can't drift.
-- Shorter panel names: Cars, Edit rig, Render masks, Bake, Testing, About. The V1 strip sits above them and can't be folded away.
+- Shorter panel names: Cars, Edit rig, Render masks, Bake, Testing, About.
 - Edit rig: Rig mode and Change rig mode switch a built rig between Simple, Body and Per wheel (settings and keys kept). Refresh keeps the rig's mode.
 - Fixed: tyres sank into the road by the car's ground clearance. A BOTTOM made by the tool now sits at the bottom of the tyres, not under the body. Rigs built before need Remove and Build again (Refresh keeps the old BOTTOM).
 - Faster ground: each ground ray is remembered and reused (body, suspension, spin and nearby frames cast the same rays), and ground objects are checked for changes once a second instead of on every ray.

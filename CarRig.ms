@@ -21,25 +21,7 @@ category:"V1_Scripts"
 toolTip:"V1 - Simple Car Rig"
 buttonText:"SCR"
 (
-	global MaxCarRig_Brand, MaxCarRig_UI, MaxCarRig_Change, MaxCarRig_Matte, MaxCarRig_Bake, MaxCarRig_Test, MaxCarRig_About, MaxCarRig_Floater, MaxCarRig_Main
-
-	-- The V1 strip: its own rollout with no title bar, first in the floater, so it stays at the top whichever
-	-- panels are open or folded. Drawn in Max's own UI colours so it reads in any theme. V1's typeface
-	-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
-	rollout MaxCarRig_Brand "V1" width:540
-	(
-		dotNetControl lblBrand "System.Windows.Forms.Label" width:500 height:18 offset:[0,2]
-		fn uiColour key = (
-			local p = (colorMan.getColor key) * 255
-			(dotNetClass "System.Drawing.Color").FromArgb (p.x as integer) (p.y as integer) (p.z as integer)
-		)
-		on MaxCarRig_Brand open do (
-			lblBrand.BackColor = uiColour #background
-			lblBrand.ForeColor = uiColour #text
-			lblBrand.Font = dotNetObject "System.Drawing.Font" "Georgia" 9 (dotNetClass "System.Drawing.FontStyle").Regular
-			lblBrand.TextAlign = (dotNetClass "System.Drawing.ContentAlignment").MiddleLeft
-		)
-	)
+	global MaxCarRig_UI, MaxCarRig_Change, MaxCarRig_Matte, MaxCarRig_Bake, MaxCarRig_Test, MaxCarRig_About, MaxCarRig_Floater, MaxCarRig_Main
 
 	rollout MaxCarRig_UI "Cars" width:540
 	(
@@ -4863,8 +4845,6 @@ ca.metre = units.decodeValue "1m"
 			createDialog MaxCarRig_Main 1150 h style:#(#style_titlebar, #style_border, #style_sysmenu, #style_minimizebox, #style_resizing)
 			MaxCarRig_Main.srLeft.height = h - 8
 			MaxCarRig_Main.srRight.height = h - 8
-			-- border:false drops the title bar, so the strip cannot be folded away (older Max: with a title bar).
-			try (AddSubRollout MaxCarRig_Main.srLeft MaxCarRig_Brand border:false) catch (AddSubRollout MaxCarRig_Main.srLeft MaxCarRig_Brand)
 			AddSubRollout MaxCarRig_Main.srLeft MaxCarRig_UI
 			AddSubRollout MaxCarRig_Main.srRight MaxCarRig_Change
 			AddSubRollout MaxCarRig_Main.srRight MaxCarRig_Matte rolledUp:true
@@ -4874,7 +4854,6 @@ ca.metre = units.decodeValue "1m"
 			MaxCarRig_Main.title = "V1 Simple Car Rig " + MaxCarRig_UI.toolVersion
 		) else (
 			MaxCarRig_Floater = newRolloutFloater "V1 Simple Car Rig 0.28.0" 572 h
-			addRollout MaxCarRig_Brand MaxCarRig_Floater border:false
 			addRollout MaxCarRig_UI MaxCarRig_Floater
 			addRollout MaxCarRig_Change MaxCarRig_Floater rolledUp:true
 			addRollout MaxCarRig_Matte MaxCarRig_Floater rolledUp:true
@@ -4882,7 +4861,6 @@ ca.metre = units.decodeValue "1m"
 			addRollout MaxCarRig_Test MaxCarRig_Floater rolledUp:true
 			addRollout MaxCarRig_About MaxCarRig_Floater rolledUp:true
 		)
-		MaxCarRig_Brand.lblBrand.Text = "VISUALISATION ONE   |   Simple Car Rig   v" + MaxCarRig_UI.toolVersion
 		MaxCarRig_About.lblVer.text = "VISUALISATION ONE  |  V1 Simple Car Rig v" + MaxCarRig_UI.toolVersion + " (" + MaxCarRig_UI.toolBuild + ")"
 		global MaxCarRig_changeLater
 		MaxCarRig_changeLater = MaxCarRig_UI.queueChange
