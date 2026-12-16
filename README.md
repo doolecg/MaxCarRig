@@ -9,7 +9,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="Licence: proprietary" src="https://img.shields.io/badge/licence-proprietary-f2a516?style=flat-square&labelColor=161616"></a>
   <img alt="3ds Max 2017 or newer" src="https://img.shields.io/badge/3ds%20Max-2017%2B-f2a516?style=flat-square&labelColor=161616">
-  <img alt="Version 0.26.1" src="https://img.shields.io/badge/version-0.26.1-f2a516?style=flat-square&labelColor=161616">
+  <img alt="Version 0.27.0" src="https://img.shields.io/badge/version-0.27.0-f2a516?style=flat-square&labelColor=161616">
 </p>
 
 <p align="center">
@@ -33,7 +33,7 @@ Needs 3ds Max 2017 or newer on Windows.
 2. Name your parts BODY, FRONT_LEFT, FRONT_RIGHT, BACK_LEFT and BACK_RIGHT, the spline CAR PATH and the road CAR SURFACE. For several cars, give each car's parts one prefix (RED_BODY, RED_FRONT_LEFT, RED_CAR_PATH) or one number (BODY_2, FRONT_LEFT_2).
 3. Press Auto detect cars. Every car is listed with its parts; fix any part by dragging or picking. Then Build all cars, and play.
 
-That's it. The car drives the spline over the timeline. Select the green `<car>_CarRig` rectangle to change speed, steering, suspension and more on its Car Rig modifier. No spline or ground yet? Build still works: the car rides a straight 30 m spline until you pick the real ones.
+That's it. The car drives the spline over the timeline. Select the `<car>_CarRig` rectangle to change speed, steering, suspension and more on its Car Rig modifier. No spline or ground yet? Build still works: the car rides a straight 30 m spline until you pick the real ones.
 
 ## Why use it
 

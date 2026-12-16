@@ -1,6 +1,6 @@
 # V1 Simple Car Rig: full guide
 
-This guide takes you from a car model to a finished, baked drive. It covers every button in the tool and every setting on the rig. Version 0.26.1.
+This guide takes you from a car model to a finished, baked drive. It covers every button in the tool and every setting on the rig. Version 0.27.0.
 
 Read this first:
 
@@ -72,6 +72,9 @@ A short version of this guide in a pop-up.
 - Fix a part: drag it onto another part and the two swap (in one car or between cars; dropped on a car's line, it swaps with the same part of that car). Or select the part, press Pick from scene and click its object in the viewport. Picking one part of a closed group picks the whole wheel group. Clear part empties it, Remove car takes the car off the list, and double-clicking a part selects it in the scene.
 - An empty BOTTOM is made under the middle of the car at build, on its lowest point; move it up or down later if the car sits too low or high. An empty Spline gets a straight 30 m one.
 - Set BOTTOM for selected car: select the car in the list, then pick the helper that marks where the car meets the ground. Make BOTTOM now puts one at the car's lowest point and selects it, so you can move it before building. A BOTTOM can't be part of the car or belong to another rig.
+- Colours: every car gets its own colour, shown as a square before its name. Its rig (rectangle, BOTTOM, aim, wheel helpers, tyre outlines, camera mounts) is drawn in that colour, so you can tell the rigs apart in the viewport. Select a car and use Rig colour to change it.
+- Matte ID: the selected car's Object ID, for render masks (see MultiMatte below). 0 means none.
+- Rigs already in the scene are listed when the tool opens and when you open another scene, with their colour, ID and parts, so a scene you come back to shows what is what. Rigs built before 0.27 get a colour the first time they are listed.
 
 ### Mode
 
@@ -104,12 +107,22 @@ A short version of this guide in a pop-up.
 
 ### Change a built rig
 
-Select the rig's green rectangle first. The panel then follows that rig, so you can select ground objects without losing it.
+Select the rig's rectangle first. The panel then follows that rig, so you can select ground objects without losing it.
 
 - Add selected ground, Remove from list, Add CAR SURFACE: change the rig's ground. Each change rebuilds the rig at once.
 - New spline for selected rigs: move every selected rig (or the one shown) to another spline, keeping settings and keys.
 - New BOTTOM for this rig: place a helper where the car should meet the ground (at the current frame), then pick it. The rig is rebuilt with it, keeping settings and keys.
 - Offset from spline and ground: Side moves the car left (+) or right (-) of the spline, Forward moves it along the spline, Height lifts or drops it so it sits right on the road. They change every selected rig. With Auto Key on they set a key, so a car can drift across a lane or pull ahead. Rigs built before 0.26.1 need Refresh selected rig first.
+
+### MultiMatte (render masks)
+
+For V-Ray. Works on every car in the Cars list.
+
+- One ID for all cars: every car gets First ID, so one mask covers all of them.
+- One ID per car: car 1 gets First ID, car 2 the next, and so on, in list order.
+- Set up MultiMatte: sets each car's Object ID on all its render objects and adds MultiMatte render elements named `CarRig_MultiMatte_...`, three IDs to each (red, green, blue). Press it again to start over; other render elements are left alone.
+- To change one car afterwards, select it in the Cars list and set Matte ID. Cars sharing an ID share a mask. The MultiMatte elements update to match.
+- Not on V-Ray? The IDs are still set on the cars, so your renderer's own Object ID mask can use them.
 
 ### Bake
 
@@ -124,9 +137,9 @@ Select the rig's green rectangle first. The panel then follows that rig, so you 
 
 ## 4. What Build makes
 
-- `<car>_CarRig`: the green rectangle round the car. This is the rig root. Select it to change settings.
-- `<car>_CarRig_Aim`: the orange point the front wheels steer at, riding the spline ahead of the car.
-- Steering, spin and suspension helpers for each wheel, and a light-blue outline for each tyre (`..._CarRig_Tyre..`).
+- `<car>_CarRig`: the rectangle round the car, in the car's colour. This is the rig root. Select it to change settings.
+- `<car>_CarRig_Aim`: the point the front wheels steer at, riding the spline ahead of the car.
+- Steering, spin and suspension helpers for each wheel, and an outline for each tyre (`..._CarRig_Tyre..`).
 - A layer named after the rig, holding the rig and the car (unless you unticked it).
 
 The car runs from the start to the end of the spline over the timeline. Scrub the time slider to check it.
@@ -136,7 +149,7 @@ The car runs from the start to the end of the spline over the timeline. Scrub th
 In Per wheel mode, the tyre outlines are what touch the ground. If a wheel sinks into the road or floats above it:
 
 1. Select the rig and tick Show helpers on the "ground and spline" panel of its Car Rig modifier.
-2. Move or resize each light-blue tyre outline so it hugs its tyre.
+2. Move or resize each tyre outline so it hugs its tyre.
 3. Move BOTTOM if the whole car sits too high or low.
 4. Press Update rig from helpers. Your fitted outlines are kept on every later Refresh.
 

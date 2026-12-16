@@ -21,7 +21,7 @@ category:"V1_Scripts"
 toolTip:"V1 - Simple Car Rig"
 buttonText:"SCR"
 (
-	global MaxCarRig_UI, MaxCarRig_Change, MaxCarRig_Bake, MaxCarRig_Test, MaxCarRig_About, MaxCarRig_Floater
+	global MaxCarRig_UI, MaxCarRig_Change, MaxCarRig_Matte, MaxCarRig_Bake, MaxCarRig_Test, MaxCarRig_About, MaxCarRig_Floater
 
 	rollout MaxCarRig_UI "Cars: detect and build" width:540
 	(
@@ -1248,7 +1248,7 @@ buttonText:"SCR"
 
 		-- PART 4. Small helpers used by the tool (not by the rig scripts).
 
-		local toolVersion = "0.26.1"
+		local toolVersion = "0.27.0"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (
@@ -1736,6 +1736,12 @@ ca.metre = units.decodeValue "1m"
 				tooltip:"Select the car in the list, then pick the helper (or any object) that marks the bottom of the car."
 			button btnMakeBottom "Make BOTTOM now (then move it)" width:240 height:26 \
 				tooltip:"Makes a BOTTOM helper at the lowest point of the selected car and selects it, so you can move it before building."
+			-- Each car has its own colour (the swatch in the list), and its rig's helpers are drawn in it.
+			-- The Matte ID is the car's Object ID, which MultiMatte render elements pick up.
+			colorpicker cpCar "Rig colour" color:(color 255 91 35) modal:false width:200 height:22 across:2 offset:[0,4] enabled:false \
+				tooltip:"The selected car's colour. Its rig's helpers (rectangle, BOTTOM, wheel helpers, tyre outlines) are drawn in it."
+			spinner spMatte "Matte ID (Object ID)" type:#integer range:[0, 999, 0] fieldwidth:40 offset:[0,7] enabled:false \
+				tooltip:"The selected car's Object ID (G-Buffer). 0 = none. MultiMatte render elements are updated to match."
 		)
 		group "Mode"
 		(
@@ -2051,7 +2057,7 @@ ca.metre = units.decodeValue "1m"
 			"    wheels: Suspension, Collision detail, Lift smoothing\n" + \
 			"    corner slowdown: Slow on corners, Slow for kerbs and bumps\n" + \
 			"    camera: Add camera, Stabiliser, Keep horizon level\n\n" + \
-			"7. Fit the wheels: each tyre has a light-blue outline (..._CarRig_Tyre..). Move or\n" + \
+			"7. Fit the wheels: each tyre has an outline in the car's colour (..._CarRig_Tyre..). Move or\n" + \
 			"    resize it to hug the tyre, move BOTTOM if the car sits too high or low, then\n" + \
 			"    press Update rig from helpers (ground and spline panel).\n\n" + \
 			"8. Cameras: Add camera puts one behind the car. Move it anywhere; it rides with the car.\n\n" + \
@@ -2059,6 +2065,9 @@ ca.metre = units.decodeValue "1m"
 			"    The copy gets its own layer and the rig is hidden. Esc cancels.\n\n" + \
 			"10. To take the rig off, select it and press Remove selected rig. The car goes back\n" + \
 			"    to where it was before the rig; cameras stay.\n\n" + \
+			"11. Each car has a colour (its swatch in the list), and its rig is drawn in it. Change it\n" + \
+			"    with Rig colour. Render masks: MultiMatte panel, one ID for all cars or one per car;\n" + \
+			"    change one car's ID with Matte ID. Reopening a scene lists its rigs again.\n\n" + \
 			"Something wrong? Press Open log and send the log.") title:("V1 Simple Car Rig " + toolVersion + " - Setup guide")
 
 		-- Every object named CAR SURFACE..., CAR SURFACE001, CAR SURFACE_02 and so on, plus everything inside them,
@@ -2534,10 +2543,17 @@ ca.metre = units.decodeValue "1m"
 			#(root, failed)
 		)
 
-		-- The car list. carList[i] = #(slots, status, parts): slots #(body, FL, FR, RL, RR, BOTTOM, spline);
-		-- status "" until built or failed; parts = the car's objects when it was added from a selection (else the
-		-- body and everything inside it).
-		local carList = #(), dragTag = undefined, builtNow = #()
+		-- The car list. carList[i] = #(slots, status, parts, colour, matte ID, rig): slots #(body, FL, FR, RL, RR,
+		-- BOTTOM, spline); status "" until built or failed; parts = the car's objects when it was added from a
+		-- selection (else the body and everything inside it); colour = the car's swatch and rig colour; matte ID =
+		-- its Object ID (0 none); rig = its rig root once built (or found in the scene), else undefined.
+		local carList = #(), dragTag = undefined, builtNow = #(), swatches = undefined
+		-- Car colours, far apart and readable on a dark viewport. After these, hues are spread round the wheel.
+		local carPalette = #((color 255 91 35), (color 60 170 255), (color 120 220 60), (color 255 215 40), \
+			(color 230 70 200), (color 40 220 200), (color 255 130 130), (color 160 120 255), \
+			(color 255 160 40), (color 110 255 170), (color 190 190 255), (color 220 40 60))
+		-- Rigs built before 0.27 all have this colour, so they are given a car colour when read from the scene.
+		local oldRigColour = color 210 200 185
 		local slotNames = #("Body", "Front left", "Front right", "Rear left", "Rear right", "BOTTOM", "Spline")
 		-- Every car in the scene with a BODY name (BODY, RED_BODY, BODY_2...) not rigged yet; a BODY inside
 		-- another BODY is part of that car.
@@ -2561,18 +2577,84 @@ ca.metre = units.decodeValue "1m"
 			if n == undefined then undefined else for x in filterString (n.Tag as string) "_" collect (x as integer)
 		)
 		fn isBuilt c = matchPattern carList[c][2] pattern:"built*"
+
+		-- A colour no car in the list and no rig in the scene has yet.
+		fn freeColour = (
+			local used = (for e in carList collect e[4]), c
+			for r in objects where getUserProp r "MaxCarRig" == true do append used r.wirecolor
+			c = (for p in carPalette where findItem used p == 0 collect p)[1]
+			if c == undefined do (
+				c = color 255 0 0
+				c.h = mod (used.count * 158.0) 256.0
+				c.s = 200
+				c.v = 240
+			)
+			c
+		)
+		fn newEntry sl parts = #(sl, "", parts, freeColour(), 0, undefined)
+
+		-- Draws a rig in its car's colour: the rig rectangle, every rig helper (aim, bank, steer, spin, suspension,
+		-- tyre outlines, camera mounts) and BOTTOM. The car's own objects keep their colours.
+		fn paintRig root col = (
+			local h
+			if isValidNode root do (
+				root.wirecolor = col
+				for n in withDescendants #(root) where getUserProp n "MaxCarRig_helper" == true do n.wirecolor = col
+				h = getUserProp root "MaxCarRig_aim"
+				if h != undefined do (h = maxOps.getNodeByHandle h; if isValidNode h do h.wirecolor = col)
+				h = rawProp root "MaxCarRig_inBottom"
+				if h != undefined do for b in nodesFrom h where isValidNode b do b.wirecolor = col
+			)
+		)
+
+		-- The car's render objects, which get its Object ID. A built car: every mesh under its rig that is not a rig
+		-- helper. A car not built yet: its body (or the objects it was added from) and wheels, with their children.
+		fn carParts c = (
+			local e = carList[c], sl = carList[c][1], base
+			if isValidNode e[6] then
+				for n in withDescendants #(e[6]) where superClassOf n == GeometryClass and getUserProp n "MaxCarRig_helper" != true collect n
+			else (
+				base = if e[3].count > 0 then (for n in e[3] where isValidNode n collect n) else if isValidNode sl[1] then #(sl[1]) else #()
+				base += for k = 2 to 5 where isValidNode sl[k] collect sl[k]
+				for n in withDescendants base where superClassOf n == GeometryClass and getUserProp n "MaxCarRig_helper" != true collect n
+			)
+		)
+
+		-- Small colour squares for the list: image 0 is blank (parts), image c is car c's colour.
+		fn swatchImage col = (
+			local b = dotNetObject "System.Drawing.Bitmap" 14 14, g
+			g = (dotNetClass "System.Drawing.Graphics").FromImage b
+			g.Clear (dotNetClass "System.Drawing.Color").Transparent
+			g.FillRectangle (dotNetObject "System.Drawing.SolidBrush" (dnColour (col.r as integer) (col.g as integer) (col.b as integer))) 1 1 12 12
+			g.DrawRectangle (dotNetObject "System.Drawing.Pen" (dnColour 20 20 20)) 1 1 11 11
+			g.Dispose()
+			b
+		)
 		fn fillTree = (
 			local tn, sn, sl, miss, n, txt, sel = chosen()
+			if swatches == undefined do (
+				swatches = dotNetObject "System.Windows.Forms.ImageList"
+				swatches.ColorDepth = (dotNetClass "System.Windows.Forms.ColorDepth").Depth32Bit
+				swatches.ImageSize = dotNetObject "System.Drawing.Size" 14 14
+				dotNet.setLifetimeControl swatches #mxs
+				tv.ImageList = swatches
+			)
 			tv.BeginUpdate()
 			tv.Nodes.Clear()
+			swatches.Images.Clear()
+			swatches.Images.Add (dotNetObject "System.Drawing.Bitmap" 14 14)
+			for c = 1 to carList.count do swatches.Images.Add (swatchImage carList[c][4])
 			for c = 1 to carList.count do (
 				sl = carList[c][1]
 				miss = for k = 1 to 5 where not isValidNode sl[k] collect slotNames[k]
 				txt = "Car " + c as string + ":  " + (if isValidNode sl[1] then sl[1].name else "(no body)") + \
-					(if carList[c][3].count > 0 then (" + " + carList[c][3].count as string + " objects") else "") + "   -   " + \
+					(if carList[c][3].count > 0 and not isBuilt c then (" + " + carList[c][3].count as string + " objects") else "") + \
+					(if carList[c][5] > 0 then ("   ID " + carList[c][5] as string) else "") + "   -   " + \
 					(if carList[c][2] != "" then carList[c][2] else if miss.count == 0 then "ready" else ("missing " + listText miss))
 				tn = tv.Nodes.Add txt
 				tn.Tag = c as string
+				tn.ImageIndex = c
+				tn.SelectedImageIndex = c
 				if isBuilt c then tn.ForeColor = dnColour 140 140 140
 				else if miss.count > 0 do tn.ForeColor = dnColour 255 140 60
 				for k = 1 to 7 do (
@@ -2580,6 +2662,8 @@ ca.metre = units.decodeValue "1m"
 					txt = slotNames[k] + ":  " + (if isValidNode n then n.name else if k == 6 then "(made at build)" else if k == 7 then "(straight 30 m spline made at build)" else "(missing)")
 					sn = tn.Nodes.Add txt
 					sn.Tag = c as string + "_" + k as string
+					sn.ImageIndex = 0
+					sn.SelectedImageIndex = 0
 					if isBuilt c then sn.ForeColor = dnColour 140 140 140
 					else if not isValidNode n and k <= 5 do sn.ForeColor = dnColour 255 140 60
 				)
@@ -2589,6 +2673,116 @@ ca.metre = units.decodeValue "1m"
 			tv.EndUpdate()
 			if sel != undefined and sel[1] <= carList.count do
 				tv.SelectedNode = if sel.count > 1 then tv.Nodes.Item[sel[1] - 1].Nodes.Item[sel[2] - 1] else tv.Nodes.Item[sel[1] - 1]
+		)
+		-- The colour and Matte ID controls follow the car selected in the list.
+		fn showCarProps = (
+			local p = chosen()
+			local has = p != undefined and p[1] <= carList.count
+			cpCar.enabled = has
+			spMatte.enabled = has
+			if has do (
+				cpCar.color = carList[p[1]][4]
+				spMatte.value = carList[p[1]][5]
+			)
+		)
+
+		-- Reads the rigs already in the scene into the list, so a reopened scene shows what is what. Rigs keep what
+		-- they were built from on the rig root (MaxCarRig_in... user properties), their colour as the rig's
+		-- wireframe colour and their Matte ID as MaxCarRig_matteID. A list entry whose rig was refreshed (a new rig
+		-- root) follows the new rig; one whose rig was removed can be built again.
+		fn syncScene = (
+			local rigs, cars, w, b, sp, sl, col, id, hit
+			rigs = for r in objects where getUserProp r "MaxCarRig" == true and rawProp r "MaxCarRig_inCars" != undefined collect r
+			for e in carList where e[6] != undefined and not isValidNode e[6] do (
+				hit = if isValidNode e[1][1] then (for r in rigs where findItem (nodesFrom (rawProp r "MaxCarRig_inCars")) e[1][1] != 0 collect r)[1] else undefined
+				e[6] = hit
+				e[2] = if hit == undefined then "" else ("built " + hit.name)
+			)
+			for r in rigs where (for e in carList where e[6] == r collect e).count == 0 do (
+				cars = for n in nodesFrom (rawProp r "MaxCarRig_inCars") where isValidNode n collect n
+				if cars.count > 0 do (
+					w = for n in nodesFrom (rawProp r "MaxCarRig_inWheels") collect (if isValidNode n then n else undefined)
+					b = (nodesFrom (rawProp r "MaxCarRig_inBottom"))[1]
+					sp = (nodesFrom (rawProp r "MaxCarRig_inPath"))[1]
+					sl = #((topLevel cars)[1], undefined, undefined, undefined, undefined, (if isValidNode b then b else undefined), (if isValidNode sp then sp else undefined))
+					for i = 1 to 4 where i <= w.count do sl[i + 1] = w[i]
+					if r.wirecolor == oldRigColour then (
+						col = freeColour()
+						paintRig r col
+					) else col = r.wirecolor
+					id = getUserProp r "MaxCarRig_matteID"
+					if classOf id != Integer do id = 0
+					append carList #(sl, ("built " + r.name), cars, col, id, r)
+					logLine ("Found rig in scene: " + r.name + ", car " + sl[1].name + (if id > 0 then (", ID " + id as string) else ""))
+				)
+			)
+			fillTree()
+			showCarProps()
+		)
+		-- A scene opened, reset or new: the list is read again from the scene.
+		fn onSceneOpened = (
+			carList = #()
+			syncScene()
+		)
+		fn watchScene = (
+			callbacks.removeScripts id:#MaxCarRigFile
+			for ev in #(#filePostOpen, #systemPostReset, #systemPostNew) do
+				callbacks.addScript ev "try (MaxCarRig_UI.onSceneOpened()) catch ()" id:#MaxCarRigFile
+		)
+
+		-- MultiMatte (V-Ray): each car's Matte ID is the Object ID (G-Buffer channel) of all its render objects.
+		-- The tool's MultiMatte elements are named CarRig_MultiMatte_..., hold three IDs each (red, green, blue) and
+		-- are made again from the cars' IDs whenever they change. Other render elements are left alone.
+		fn ourMattes = (
+			local re = maxOps.GetCurRenderElementMgr(), els
+			els = for i = 0 to re.NumRenderElements() - 1 collect re.GetRenderElement i
+			for el in els where matchPattern ((try (el.elementName) catch ("")) as string) pattern:"CarRig_MultiMatte*" collect el
+		)
+		fn isVray = matchPattern ((classOf renderers.current) as string) pattern:"V_Ray*"
+		-- Makes the MultiMatte elements again. Returns how many, or an error text.
+		fn makeMattes = (
+			local re = maxOps.GetCurRenderElementMgr(), ids, el, n = 0, nm
+			if not isVray() then "The renderer is not V-Ray, so no MultiMatte elements were made. The IDs are set on the cars (Object ID), which other renderers' ID masks can use."
+			else (
+				for el in ourMattes() do re.RemoveRenderElement el
+				ids = sort (makeUniqueArray (for e in carList where e[5] > 0 collect e[5]))
+				for i = 1 to ids.count by 3 do (
+					nm = "CarRig_MultiMatte"
+					for k = i to amin (i + 2) ids.count do nm += "_" + ids[k] as string
+					el = MultiMatteElement elementname:nm
+					el.R_gbufIDOn = true
+					el.R_gbufID = ids[i]
+					el.G_gbufIDOn = ids.count >= i + 1
+					el.G_gbufID = if ids.count >= i + 1 then ids[i + 1] else 0
+					el.B_gbufIDOn = ids.count >= i + 2
+					el.B_gbufID = if ids.count >= i + 2 then ids[i + 2] else 0
+					re.AddRenderElement el
+					n += 1
+				)
+				logLine ("MultiMatte: " + n as string + " element(s) for IDs " + listText ids)
+				n
+			)
+		)
+		-- Sets one car's Matte ID on its objects and its rig.
+		fn setMatteID c id = (
+			carList[c][5] = id
+			for n in carParts c do n.gbufferChannel = id
+			if isValidNode carList[c][6] do setUserProp carList[c][6] "MaxCarRig_matteID" id
+		)
+		-- Set up MultiMatte: allInOne gives every car firstID; otherwise car 1 gets firstID, car 2 the next, and so on.
+		fn setupMatte allInOne firstID = (
+			local r
+			if carList.count == 0 then messageBox "No cars in the list. Press Auto detect cars, or open a scene with rigs." title:"Car Rig"
+			else (
+				undo "Set car matte IDs" on (for c = 1 to carList.count do setMatteID c (if allInOne then firstID else firstID + c - 1))
+				r = try (makeMattes()) catch ("Could not make the MultiMatte elements: " + getCurrentException())
+				fillTree()
+				showCarProps()
+				messageBox ((if allInOne then ("Every car has ID " + firstID as string + ".") \
+					else ("Cars have IDs " + firstID as string + " to " + (firstID + carList.count - 1) as string + ", in list order.")) + "\n\n" + \
+					(if isKindOf r String then r else (r as string + " MultiMatte element(s) added (three IDs each: red, green, blue).")) + \
+					"\n\nChange one car's ID: select it in the Cars list and set Matte ID.") title:"Car Rig"
+			)
 		)
 		-- A part may sit in one slot only: a later car loses a part an earlier car already has (splines can be shared).
 		fn dedupe = (
@@ -2640,7 +2834,12 @@ ca.metre = units.decodeValue "1m"
 			carList[c][2] = if r[1] == undefined then ("not built: " + r[2] as string) \
 				else if rbMode.state > 1 and rbGround.state == 1 and groundList.count == 0 then ("built " + r[1].name + ", NO GROUND: rides on the spline. Add ground on the rig.") \
 				else ("built " + r[1].name)
-			if r[1] != undefined do append builtNow r[1]
+			if r[1] != undefined do (
+				append builtNow r[1]
+				carList[c][6] = r[1]
+				paintRig r[1] carList[c][4]
+				if carList[c][5] > 0 do setMatteID c carList[c][5]
+			)
 			resetCar()
 		)
 
@@ -2648,13 +2847,14 @@ ca.metre = units.decodeValue "1m"
 			local bodies
 			logLine "Auto detect cars"
 			bodies = findBodies()
-			carList = #()
-			-- The call is in brackets: inside #( ) a bare call with arguments can be misread.
-			for b in bodies do append carList #((detectSlots b), "", #())
+			-- Built cars stay in the list; the rest are found again.
+			carList = for e in carList where isValidNode e[6] collect e
+			-- The call is in brackets: inside a function call's arguments a bare call can be misread.
+			for b in bodies do append carList (newEntry (detectSlots b) #())
 			dedupe()
 			refreshUI()
-			fillTree()
-			if carList.count == 0 do messageBox "No cars found. Name each car's body BODY (RED_BODY, BODY_2... for several cars), or select a car and press Add selection as a car. Cars already rigged are skipped." title:"Car Rig"
+			syncScene()
+			if bodies.count == 0 do messageBox "No cars found. Name each car's body BODY (RED_BODY, BODY_2... for several cars), or select a car and press Add selection as a car. Cars already rigged are skipped." title:"Car Rig"
 		)
 		-- The selection is one car: wheels inside it are found by name, the rest picked in the list.
 		on btnCar pressed do (
@@ -2668,7 +2868,7 @@ ca.metre = units.decodeValue "1m"
 					w = (for n in inside where carKey n wheelTags[i] != undefined collect n)[1]
 					if w != undefined do sl[i + 1] = w
 				)
-				append carList #(sl, "", (if tops.count > 1 then sel else #()))
+				append carList (newEntry sl (if tops.count > 1 then sel else #()))
 				if groundList.count == 0 do findSurfaces()
 				refreshUI()
 				logLine ("Car added from selection: " + names sel)
@@ -2750,6 +2950,25 @@ ca.metre = units.decodeValue "1m"
 			n = carList[p[1]][1][(if p.count == 2 then p[2] else 1)]
 			if isValidNode n do select n
 		)
+		on tv AfterSelect s e do showCarProps()
+		-- A new colour shows on the car's swatch at once and redraws its rig, if it has one.
+		on cpCar changed col do (
+			local p = chosen()
+			if p != undefined and p[1] <= carList.count do (
+				carList[p[1]][4] = col
+				paintRig carList[p[1]][6] col
+				fillTree()
+			)
+		)
+		-- A new Matte ID goes on the car's objects and rig, and the tool's MultiMatte elements follow if there are any.
+		on spMatte changed v do (
+			local p = chosen()
+			if p != undefined and p[1] <= carList.count do (
+				setMatteID p[1] v
+				if isVray() and ourMattes().count > 0 do try (makeMattes()) catch (logLine ("MultiMatte update failed: " + getCurrentException()))
+				fillTree()
+			)
+		)
 		on btnBuild pressed do (
 			local p = chosen()
 			if p == undefined then messageBox (if carList.count == 0 then "Press Auto detect cars first." else "Select a car (or any of its parts) in the list.") title:"Car Rig"
@@ -2778,7 +2997,7 @@ ca.metre = units.decodeValue "1m"
 		-- its target's place relative to its old mount). A target, if the camera has one, rides along too.
 		fn addCamera root cam camTm tgtTm:undefined camType:1 = (
 			local mount, ctrl, ca = rigParams root, len, tmc, d, nm
-			mount = Point name:(uniqueName (root.name + "_CamMount")) transform:root.transform size:(root.width * 0.15) box:true cross:false axisTripod:false centerMarker:false wirecolor:(color 120 200 255)
+			mount = Point name:(uniqueName (root.name + "_CamMount")) transform:root.transform size:(root.width * 0.15) box:true cross:false axisTripod:false centerMarker:false wirecolor:root.wirecolor
 			setUserProp mount "MaxCarRig_helper" true
 			setUserProp mount "MaxCarRig_camMount" true
 			mount.parent = root
@@ -2819,7 +3038,7 @@ ca.metre = units.decodeValue "1m"
 		-- Keep speed is on, the Progress keys are stretched to the new spline's length.
 		fn rebuildRig root path grounds newBottom:undefined = (
 			local ca, saved, keep, cars, oldPath, bottom, wheels, mode, fwdIndex, usePivot, useLayer, newRoot, newCa, c, v
-			local edits = #(undefined, undefined, undefined, undefined), bottomLocal, loc, sc, k, cams = #()
+			local edits = #(undefined, undefined, undefined, undefined), bottomLocal, loc, sc, k, cams = #(), col, mid
 			global MaxCarRig_grids, MaxCarRig_splines5
 			-- Another car is never ground (rigs from before 0.26 could have one, and it made Max loop).
 			grounds = for g in grounds where not inRig g collect g
@@ -2870,6 +3089,9 @@ ca.metre = units.decodeValue "1m"
 					e[1].parent = undefined
 					if e[3] != undefined do e[1].target.parent = undefined
 				)
+				-- The rig's colour and Matte ID carry over to the new rig.
+				col = root.wirecolor
+				mid = getUserProp root "MaxCarRig_matteID"
 				undo "Refresh car rig" on (
 					try (
 						removeRig root
@@ -2891,6 +3113,8 @@ ca.metre = units.decodeValue "1m"
 						if useLayer do moveToRigLayer newRoot
 						saveBuildInfo newRoot cars path grounds bottom fwdIndex mode wheels usePivot useLayer
 						for e in cams where isValidNode e[1] do addCamera newRoot e[1] e[2] tgtTm:e[3]
+						paintRig newRoot col
+						if mid != undefined do setUserProp newRoot "MaxCarRig_matteID" mid
 						watchRigs()
 						select newRoot
 						logLine ("  rebuilt: " + newRoot.name)
@@ -2903,6 +3127,7 @@ ca.metre = units.decodeValue "1m"
 					)
 				)
 			)
+			syncScene()
 			newRoot
 		)
 
@@ -2997,13 +3222,17 @@ ca.metre = units.decodeValue "1m"
 					rebuildRig r (nodesFrom (rawProp r "MaxCarRig_inPath"))[1] (rigGrounds r)
 				)
 		)
-		on MaxCarRig_UI close do callbacks.removeScripts id:#MaxCarRigSel
+		on MaxCarRig_UI close do (
+			callbacks.removeScripts id:#MaxCarRigSel
+			callbacks.removeScripts id:#MaxCarRigFile
+		)
 
 		on btnRemove pressed do (
 			local roots = for o in selection where getUserProp o "MaxCarRig" == true collect o
-			if roots.count == 0 then messageBox "Select a rig first (the green ..._CarRig rectangle)." title:"Car Rig"
+			if roots.count == 0 then messageBox "Select a rig first (the ..._CarRig rectangle)." title:"Car Rig"
 			else if queryBox ("Remove " + roots.count as string + " rig(s)? The car stays where it is on the current frame and the rig helpers are deleted.") title:"Car Rig" do
 				undo "Remove car rig" on (for r in roots do (logLine ("Remove rig: " + r.name); removeRig r))
+			syncScene()
 		)
 	)
 
@@ -3080,6 +3309,21 @@ ca.metre = units.decodeValue "1m"
 		)
 	)
 
+	-- Render masks for the cars: V-Ray MultiMatte elements from each car's Object ID.
+	rollout MaxCarRig_Matte "MultiMatte (render masks)" width:540
+	(
+		group "MultiMatte for the cars in the list (V-Ray)"
+		(
+			radiobuttons rbMatte labels:#("One ID for all cars", "One ID per car") columns:2 align:#left across:2 offset:[0,4]
+			spinner spMatteFirst "First ID" type:#integer range:[1, 999, 1] fieldwidth:40 offset:[0,4]
+			button btnMatte "Set up MultiMatte" width:488 height:30 offset:[0,4] \
+				tooltip:"Gives the cars Object IDs and adds MultiMatte render elements (CarRig_MultiMatte_..., three IDs each). Run again to start over."
+			label lblMatte1 "Change one car's ID afterwards: select it in the Cars list and set Matte ID." align:#left offset:[0,4]
+			label lblMatte2 "Cars sharing an ID share a mask. Other render elements are left alone." align:#left
+		)
+		on btnMatte pressed do MaxCarRig_UI.setupMatte (rbMatte.state == 1) spMatteFirst.value
+	)
+
 	rollout MaxCarRig_Bake "Bake" width:540
 	(
 		group "Bake"
@@ -3131,15 +3375,19 @@ ca.metre = units.decodeValue "1m"
 	on execute do (
 		try (destroyDialog MaxCarRig_UI) catch ()
 		try (closeRolloutFloater MaxCarRig_Floater) catch ()
-		MaxCarRig_Floater = newRolloutFloater "V1 Simple Car Rig 0.26.1" 572 (amin 1100 (sysInfo.desktopSize.y - 120))
+		MaxCarRig_Floater = newRolloutFloater "V1 Simple Car Rig 0.27.0" 572 (amin 1100 (sysInfo.desktopSize.y - 120))
 		addRollout MaxCarRig_UI MaxCarRig_Floater
 		addRollout MaxCarRig_Change MaxCarRig_Floater rolledUp:true
+		addRollout MaxCarRig_Matte MaxCarRig_Floater rolledUp:true
 		addRollout MaxCarRig_Bake MaxCarRig_Floater rolledUp:true
 		addRollout MaxCarRig_Test MaxCarRig_Floater rolledUp:true
 		addRollout MaxCarRig_About MaxCarRig_Floater rolledUp:true
 		global MaxCarRig_changeLater
 		MaxCarRig_changeLater = MaxCarRig_UI.queueChange
 		MaxCarRig_UI.repairLoops()
+		-- Rigs already in the scene are listed with their colours and IDs.
+		MaxCarRig_UI.syncScene()
+		MaxCarRig_UI.watchScene()
 	)
 )
 
