@@ -1293,7 +1293,7 @@ buttonText:"SCR"
 
 		-- PART 4. Small helpers used by the tool (not by the rig scripts).
 
-		local toolVersion = "1.0.0"
+		local toolVersion = "1.0.1"
 		-- The test build within a version, so a log or the About panel says exactly which file is loaded.
 		local toolBuild = "release"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
@@ -2355,12 +2355,21 @@ ca.metre = units.decodeValue "1m"
 			else append missing "CAR SURFACE"
 
 			-- BOTTOM is looked up by the tool's own helper name only: cars often have a mesh called "bottom".
-			-- Only a free one under this car counts; another car's BOTTOM is left alone.
+			-- Only a free one under this car counts; another car's BOTTOM is left alone, rigged or only listed.
+			-- Removed rigs leave their BOTTOMs behind and park the cars at the same spot, so several cars can
+			-- sit over one old BOTTOM: the first car listed keeps it and the nearest one wins.
 			w = undefined
 			if carNodes.count > 0 do (
 				bb = bboxOf carNodes
-				for n in objects where w == undefined and matchPattern n.name pattern:"CarRig_BOTTOM*" and findItem carNodes n == 0 and not inRig n \
-					and n.pos.x >= bb[1].x and n.pos.x <= bb[2].x and n.pos.y >= bb[1].y and n.pos.y <= bb[2].y do w = n
+				centre = (bb[1] + bb[2]) / 2.0
+				used = #()
+				for e in MaxCarRig_UI.carList where isValidNode e[1][6] and findItem carNodes e[1][1] == 0 do append used e[1][6]
+				best = 1e30
+				for n in objects where matchPattern n.name pattern:"CarRig_BOTTOM*" and findItem carNodes n == 0 and findItem used n == 0 and not inRig n \
+					and n.pos.x >= bb[1].x and n.pos.x <= bb[2].x and n.pos.y >= bb[1].y and n.pos.y <= bb[2].y do (
+					d = distance [centre.x, centre.y, 0] [n.pos.x, n.pos.y, 0]
+					if d < best do (best = d; w = n)
+				)
 			)
 			if w == undefined and carNodes.count > 0 and newBottom do undo "Create BOTTOM" on (w = makeBottom carNodes wheels:wheelNodes)
 			if w != undefined do (
@@ -3258,6 +3267,9 @@ ca.metre = units.decodeValue "1m"
 			pathShape = if isValidNode sl[7] then sl[7] else undefined
 			-- Add selection as a car never looked for CAR SURFACE, so those cars were built with no ground and
 			-- rode on the spline. An empty Include list is filled from the names before every build.
+			-- Grounds deleted since they were listed (the self-test's test scene, a scene reload) count as none,
+			-- or the checks below see a list that the build then finds empty.
+			groundList = for g in groundList where isValidNode g collect g
 			if rbGround.state == 1 and groundList.count == 0 do findSurfaces()
 			-- Per wheel needs four wheels and ground: a car without them is built in Body mode.
 			wasMode = rbMode.state
@@ -3847,6 +3859,7 @@ ca.metre = units.decodeValue "1m"
 			logLine ("Paths listed: " + names pathList)
 			-- No CAR SURFACE names: the ground list is filled from what lies under the paths (the cars themselves
 			-- skipped), the same search the self-test uses, so Body and Per wheel builds have ground.
+			groundList = for g in groundList where isValidNode g collect g
 			if groundList.count == 0 and pathList.count > 0 and MaxCarRig_Test != undefined do (
 				skip = #()
 				for li = 1 to carList.count do join skip (carParts li)
@@ -4008,6 +4021,8 @@ ca.metre = units.decodeValue "1m"
 			local carAll = withDescendants (for n in carNodes where isValidNode n collect n)
 			local sel = for o in selection collect o
 			local added = #(), skipped = #(), why
+			-- Grounds deleted from the scene (or lost to a scene reload) drop out first, or they show as "-".
+			groundList = for g in groundList where isValidNode g collect g
 			for o in sel do (
 				-- Group heads are skipped quietly: their member meshes in the same selection are the ground.
 				why = case of (
@@ -4708,6 +4723,8 @@ ca.metre = units.decodeValue "1m"
 						tCheck "Speed before rigging" ((MaxCarRig_UI.carSpeed cs[1]) != undefined) ("car " + cs[1] as string + ": " + (MaxCarRig_UI.carSpeed cs[1]) as string)
 					)
 					-- Per wheel needs ground: an empty ground list is filled from what lies under the cars' paths.
+					-- The test scene's grounds are gone once the scene is put back, so dead entries are dropped first.
+					MaxCarRig_UI.groundList = for g in MaxCarRig_UI.groundList where isValidNode g collect g
 					if MaxCarRig_UI.groundList.count == 0 and cs.count > 0 do (
 						found = #()
 						for li in cs where isValidNode MaxCarRig_UI.carList[li][1][7] and findItem found MaxCarRig_UI.carList[li][1][7] == 0 do append found MaxCarRig_UI.carList[li][1][7]

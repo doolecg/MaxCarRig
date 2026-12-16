@@ -1,6 +1,6 @@
 # V1 Simple Car Rig: full guide
 
-This guide takes you from a car model to a finished, baked drive. It covers every button in the tool and every setting on the rig. Version 1.0.0.
+This guide takes you from a car model to a finished, baked drive. It covers every button in the tool and every setting on the rig. Version 1.0.1.
 
 Read this first:
 
@@ -139,6 +139,8 @@ For V-Ray. Works on every car in the Cars list.
 - All rigs (advanced): both bakes act on every rig in the scene.
 
 ### Testing
+
+In the panel, Testing is hidden: click the Visualisation One logo 10 times quickly to show it (10 more hides it). The classic window always shows it.
 
 - Check steering and Speed test: write measurements to the log for fault-finding.
 - Open log: opens `V1_SimpleCarRig.log` from 3ds Max's temp folder.
