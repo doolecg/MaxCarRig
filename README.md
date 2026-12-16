@@ -31,7 +31,7 @@ Needs 3ds Max 2017 or newer on Windows.
 
 1. Drag `dist/V1_SimpleCarRig.mzp` onto a 3ds Max viewport. The tool opens, and an SCR button is added under the V1_Scripts category for toolbars and hotkeys.
 2. Name your parts BODY, FRONT_LEFT, FRONT_RIGHT, BACK_LEFT and BACK_RIGHT, the spline CAR PATH and the road CAR SURFACE. For several cars, give each car's parts one prefix (RED_BODY, RED_FRONT_LEFT, RED_CAR_PATH) or one number (BODY_2, FRONT_LEFT_2).
-3. Press Auto detect cars. Every car is listed with its parts; fix any part by dragging or picking. Then Build all cars, and play.
+3. Press Auto detect cars. Every car is listed with its parts; fix any part by dragging or picking. Then tick All cars, press Build, and play.
 
 That's it. The car drives the spline over the timeline. Select the `<car>_CarRig` rectangle to change speed, steering, suspension and more on its Car Rig modifier. No spline or ground yet? Build still works: the car rides a straight 30 m spline until you pick the real ones.
 
@@ -41,7 +41,7 @@ That's it. The car drives the spline over the timeline. Select the `<car>_CarRig
 
 **Safe in your scenes.** The rig is a set of script controllers saved in the .max file, so a rigged scene opens and plays on a PC without the tool. Remove puts the car back where it was, on its old layers and in its old groups.
 
-**Fast to play back.** Bake a copy makes a keyed copy of the car on its own layer for smooth viewport playback and render farms, and hides the live rig until you need it again. Bake all rigs for Vantage keys every car for a .vrscene export to Chaos Vantage.
+**Fast to play back.** Bake a copy makes a keyed copy of the car on its own layer for smooth viewport playback and render farms, and hides the live rig until you need it again. Bake for Vantage keys every car for a .vrscene export to Chaos Vantage.
 
 ## Features
 

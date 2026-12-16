@@ -105,7 +105,7 @@ A short version of this guide in a pop-up.
 ### Build, Refresh, Remove
 
 - Build selected car: builds the car selected in the list (or the car of the selected part). Undo works.
-- Build all cars: builds every car in the list not built yet. Each car's line then says built, or why not.
+- All cars (advanced): tick it and Build, Refresh and Remove act on every car in the list or rig in the scene, and the buttons say so (Build all cars, Refresh all rigs, Remove all rigs). Each car's line then says built, or why not.
 - Refresh selected rig: rebuilds the selected rig from the same car, spline and ground, keeping every setting and your Progress keys. Use it after editing the car.
 - Remove selected rig: takes the rig off and puts the car back where it was, in its old groups and on its old layers. Cameras you added stay.
 
@@ -134,12 +134,14 @@ For V-Ray. Works on every car in the Cars list.
 
 - Timeline or Custom range: which frames to bake.
 - Bake a copy of the selected rig: see section 9.
-- Replace rigs with keys on the car, and Bake all rigs for Vantage / .vrscene: see Baking for Chaos Vantage in section 9.
+- Replace rigs with keys on the car, and Bake selected rigs for Vantage / .vrscene: see Baking for Chaos Vantage in section 9.
+- All rigs (advanced): both bakes act on every rig in the scene.
 
 ### Testing
 
 - Check steering and Speed test: write measurements to the log for fault-finding.
 - Open log: opens `V1_SimpleCarRig.log` from 3ds Max's temp folder.
+- Run self-test: runs every feature with no pop-ups and writes PASS, WARN or FAIL for each to the log, with timings and how far each tyre sits from the ground. Test scene makes its own road, paths and three cars; Current scene works on your open scene. Either way your scene is held first and put back at the end (save it first). Send the log back if anything fails.
 
 ## 4. What Build makes
 
@@ -256,7 +258,7 @@ Vantage plays the keyed motion in a .vrscene, so bake the rigs to plain keys bef
 1. Select the rigs to bake, or select none to bake every visible rig.
 2. Choose Timeline or Custom range.
 3. Tick Replace the rigs with keys if you want no live rig left in the scene (undo brings it back). Leave it off to keep the rig hidden and bake a keyed copy, as Bake a copy does.
-4. Press Bake all rigs for Vantage. Every car part and every rig camera gets a key on every frame.
+4. Select the rigs (or tick All rigs) and press Bake selected rigs for Vantage. Every car part and every rig camera gets a key on every frame.
 5. File > Export > V-Ray scene (.vrscene) with animation on, over the same frames, then open the file in Vantage.
 
 Hidden rigs are not exported, so the copy is what Vantage sees.
