@@ -2605,9 +2605,10 @@ ca.metre = units.decodeValue "1m"
 		)
 		fn dnColour r g b = (dotNetClass "System.Drawing.Color").FromArgb r g b
 		-- The selected list entry as #(car) or #(car, part), or undefined.
-		-- The list only exists while the tool window is open. Rigs are also rebuilt from their own modifier panel
-		-- with the tool closed, and those rebuilds update the list, so every list function checks this first.
-		fn listOpen = MaxCarRig_UI.open
+		-- The list only exists while this panel is open. Rigs are also rebuilt from their own modifier panel, which
+		-- can reach a closed copy of this panel (the tool closed, or an older copy from before the tool was run
+		-- again) whose list is gone ("dotNetControl:tv:(null)"). So every list function asks the list itself first.
+		fn listOpen = try (tv.Nodes != undefined) catch (false)
 		fn chosen = (
 			local n = if listOpen() then tv.SelectedNode else undefined
 			if n == undefined then undefined else for x in filterString (n.Tag as string) "_" collect (x as integer)
