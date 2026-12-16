@@ -1295,7 +1295,7 @@ buttonText:"SCR"
 
 		local toolVersion = "1.0.0"
 		-- The test build within a version, so a log or the About panel says exactly which file is loaded.
-		local toolBuild = "beta4"
+		local toolBuild = "release"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (
@@ -3133,6 +3133,7 @@ ca.metre = units.decodeValue "1m"
 		fn brokenRigs = for r in shapes where getUserProp r "MaxCarRig" == true and rawProp r "MaxCarRig_inCars" == undefined collect r
 		-- A scene opened, reset or new: the list is read again from the scene.
 		fn onSceneOpened = (
+			logLine ("Scene opened: " + (if maxFileName == "" then "(new scene)" else maxFileName) + ", " + frameRate as string + " fps")
 			carList = #()
 			picks = #()
 			syncScene()
@@ -3831,7 +3832,7 @@ ca.metre = units.decodeValue "1m"
 			if i > 0 and i <= pathList.count do (deleteItem pathList i; showPaths())
 		)
 		fn doDetect = (
-			local bodies, t0 = timeStamp()
+			local bodies, t0 = timeStamp(), skip, found
 			logLine "Auto detect cars"
 			bodies = findBodies()
 			-- Built cars stay in the list; the rest are found again.
@@ -3844,6 +3845,19 @@ ca.metre = units.decodeValue "1m"
 			syncScene()
 			addPaths (findPathSplines())
 			logLine ("Paths listed: " + names pathList)
+			-- No CAR SURFACE names: the ground list is filled from what lies under the paths (the cars themselves
+			-- skipped), the same search the self-test uses, so Body and Per wheel builds have ground.
+			if groundList.count == 0 and pathList.count > 0 and MaxCarRig_Test != undefined do (
+				skip = #()
+				for li = 1 to carList.count do join skip (carParts li)
+				found = MaxCarRig_Test.findGroundUnder pathList skip
+				if found.count > 0 do (
+					groundList = found
+					rbGround.state = 1
+					refreshUI()
+				)
+				logLine ("Ground found under the paths: " + names found)
+			)
 			logLine ("Auto detect took " + (timeStamp() - t0) as string + " ms for " + carList.count as string + " cars")
 			if bodies.count == 0 do say "No cars found. Name each car's body BODY (RED_BODY, BODY_2... for several cars), or select a car and press Add selected. Cars already rigged are skipped." title:"Car Rig"
 		)

@@ -1485,7 +1485,7 @@ class CarRigPanel(QtWidgets.QWidget):
         if QtWidgets.QMessageBox.question(self, "Frame rate", msg) != QtWidgets.QMessageBox.Yes:
             self.show_fps(old)
             return
-        self.act("(frameRate = %d; MaxCarRig_UI.logLine \"Frame rate set to %d fps from the panel\")" % (new, new))
+        self.act("(frameRate = %d; MaxCarRig_UI.logLine \"Frame rate set from %d to %d fps from the panel\")" % (new, old, new))
         self.lbl_status.setText("Scene set to %d fps." % new)
 
     # ---- presets -------------------------------------------------------------------------------------------

@@ -1,24 +1,38 @@
-# V1 Simple Car Rig 1.0.0 (beta4)
+# V1 Simple Car Rig 1.0.0
 
-A new panel. The tool now opens as a dockable PySide6 panel in the approved v2 look: mid greys, short labels with the help in tooltips, icon buttons in the list headers, segmented switches, a real car table and folding sections in two columns (one column when the panel is narrow). The rigs, their scripts and every button's work are unchanged, so existing scenes keep working.
+A new look and a new way to work. The tool now opens as a dockable panel inside 3ds Max, laid out in two columns with every panel in one place. The rigs underneath work exactly as before, so scenes rigged with 0.26 to 0.28 keep working.
 
-## The panel
-- Cars: the table shows each car's colour, ID, speed and status. Click a car to see its parts under it; click a part, then Pick part or Clear part. Double-click a part to select it in the scene. Drag a part onto another part, or onto another car, to swap them. Ctrl+click and Shift+click pick several cars.
-- Selected car: colour, Matte ID, speed, unit and frames.
-- Paths, Ground (objects shown as chips), Options and the Build strip (mode, All cars, Build, Refresh, Remove, Own layers, Proxies, Fast preview).
-- Edit rig: the selected rig's ground, New spline, New BOTTOM, CAR SURFACE, mode with Apply, and Side, Forward and Height offsets.
-- Render masks, Bake and Testing, with the self-test result in the Testing header.
-- The header shows the car and rig count; the bottom bar shows the scene's units, frame rate and range.
-- The panel docks left or right, or floats; it remembers where it was and which sections were folded.
-- Presets: Save, Load and Delete named presets (JSON files in V1_SimpleCarRig\presets in your user scripts folder). A preset holds the build settings, Paths ticks, Render masks, the selected car's speed and the selected rig's Car Rig settings (lengths kept in metres, so it works in any units). Loading sets the panel, gives the picked cars the speed and the selected rigs the rig settings, and rigs built while it stays loaded get them too.
-- Frame rate: the bottom bar has a frame rate list (24, 25, 30, 50, 60 or custom). Changing it asks first; animation keeps its timing in seconds, so car speeds stay the same.
-- Proxies start unticked: the box is only ticked when the scene already shows proxies (it used to tick itself in a scene with no rigs). New rigs show the car mesh.
-- Compact layout: smaller text, rows and buttons, so both columns fit on a 1080p screen without scrolling. About > Size scales the whole panel (80% to 125%) and is remembered.
+## Install
+1. Drag `V1_SimpleCarRig_1.0.0.mzp` onto a 3ds Max viewport.
+2. The panel opens, and the SCR button is added under the V1_Scripts category for toolbars and hotkeys.
+3. In scenes rigged with an older version, select each rig and press Refresh to give it the new scripts.
 
-## How it works
-- The classic MaxScript window still runs, off screen, and the panel drives it, so the two always agree. Classic in the header shows it as well. Shift+click the SCR button to open only the classic window. If the panel can't start (no Python or PySide), the classic window opens instead and the log says why.
-- Installing copies `CarRigUI.py` to `V1_SimpleCarRig` in your user scripts folder.
-- Needs 3ds Max 2025 or newer for the panel (PySide6). Built for 3ds Max 2026.
+The panel needs 3ds Max 2025 or newer and is built for 3ds Max 2026. On older versions, or if you Shift+click SCR, the classic MaxScript window opens instead.
+
+## New in 1.0
+- **Dockable panel.** It docks left or right or floats, and remembers where you put it and which sections you folded. It switches to one column when it's narrow.
+- **Cars table.** Each car shows its colour, Matte ID, speed and status. Click a car to see its parts. Drag a part onto another part, or onto another car, to swap them. Double-click a part to select it in the scene. Ctrl+click and Shift+click pick several cars.
+- **Everything in one panel.** Cars, Selected car, Paths, Ground, Options, Build, Edit rig, Render masks, Bake, Testing and About. Short labels, with the full help in tooltips.
+- **Presets.** Save, Load and Delete named presets. A preset holds the build settings, the masks setup, a car speed and the selected rig's settings (suspension, collision detail, easing, bank, corners, camera and display). Loading one applies them to the selected rigs and to every rig you build while it's loaded.
+- **Frame rate.** Set the scene to 24, 25, 30, 50, 60 or a custom fps from the bottom bar. Animation keeps its timing in seconds, so the cars keep their speeds.
+- **Size.** About > Size scales the whole panel from 80% to 125%.
+- **Ground found for you.** If no objects are named CAR SURFACE, Detect now fills the ground list with whatever lies under the paths, so Body and Per wheel builds sit on the road.
+- **Proxies off by default.** New rigs show the real car mesh. The Proxies box is ticked only when the scene already shows proxies.
+
+## Also since 0.27
+- Car colours: each car's rig is drawn in its own colour.
+- Rigs in a scene are listed again when you open it.
+- Render masks: V-Ray MultiMatte with one ID, one per car or random IDs.
+- Paths list: place cars over several paths, random start points and shuffle.
+- Speed in km/h, mph or m/s, with run length in frames. Progress keys are always linear, so cars never roll back.
+- Change a built rig's mode (Simple, Body, Per wheel) from Edit rig.
+- Self-test: run it on a test scene or your own. Your scene is held and put back afterwards.
+- Fixes: tyres sinking into the road, faster ground rays, and several 3ds Max 2026 errors.
+
+## Known issues
+- Per wheel mode, and the BOTTOM height fix for tyres, still need a full check on a production scene with ground. The self-test only covers Per wheel when it builds its own test cars.
+- Opening or fetching a scene restores that scene's own frame rate. If the fps looks wrong after a reload, set it again from the bottom bar. The log now records the frame rate whenever a scene opens.
+- The panel drives the classic window, which stays open off screen. If the panel ever stops responding, close it and press SCR again.
 
 # V1 Simple Car Rig 0.28.0
 
