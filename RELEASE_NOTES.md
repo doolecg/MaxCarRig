@@ -1,4 +1,4 @@
-# V1 Simple Car Rig 1.0.0 (beta3)
+# V1 Simple Car Rig 1.0.0 (beta4)
 
 A new panel. The tool now opens as a dockable PySide6 panel in the approved v2 look: mid greys, short labels with the help in tooltips, icon buttons in the list headers, segmented switches, a real car table and folding sections in two columns (one column when the panel is narrow). The rigs, their scripts and every button's work are unchanged, so existing scenes keep working.
 
@@ -10,6 +10,9 @@ A new panel. The tool now opens as a dockable PySide6 panel in the approved v2 l
 - Render masks, Bake and Testing, with the self-test result in the Testing header.
 - The header shows the car and rig count; the bottom bar shows the scene's units, frame rate and range.
 - The panel docks left or right, or floats; it remembers where it was and which sections were folded.
+- Presets: Save, Load and Delete named presets (JSON files in V1_SimpleCarRig\presets in your user scripts folder). A preset holds the build settings, Paths ticks, Render masks, the selected car's speed and the selected rig's Car Rig settings (lengths kept in metres, so it works in any units). Loading sets the panel, gives the picked cars the speed and the selected rigs the rig settings, and rigs built while it stays loaded get them too.
+- Frame rate: the bottom bar has a frame rate list (24, 25, 30, 50, 60 or custom). Changing it asks first; animation keeps its timing in seconds, so car speeds stay the same.
+- Proxies start unticked: the box is only ticked when the scene already shows proxies (it used to tick itself in a scene with no rigs). New rigs show the car mesh.
 - Compact layout: smaller text, rows and buttons, so both columns fit on a 1080p screen without scrolling. About > Size scales the whole panel (80% to 125%) and is remembered.
 
 ## How it works

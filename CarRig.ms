@@ -1295,7 +1295,7 @@ buttonText:"SCR"
 
 		local toolVersion = "1.0.0"
 		-- The test build within a version, so a log or the About panel says exactly which file is loaded.
-		local toolBuild = "beta3"
+		local toolBuild = "beta4"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (
@@ -3782,8 +3782,8 @@ ca.metre = units.decodeValue "1m"
 		-- The two boxes show what the scene holds (read with the rigs on open).
 		fn showSpeedState = (
 			local anyFast = false, k
-			cbProxy.checked = (for o in geometry where getUserProp o "MaxCarRig_proxy" == true and not o.isHidden collect o).count > 0 or \
-				(for r in shapes where getUserProp r "MaxCarRig" == true collect r).count == 0
+			-- Ticked only when the scene shows proxies: new rigs show the car mesh unless asked.
+			cbProxy.checked = (for o in geometry where getUserProp o "MaxCarRig_proxy" == true and not o.isHidden collect o).count > 0
 			for r in shapes where getUserProp r "MaxCarRig" == true do (
 				k = getUserProp r "MaxCarRig_fullSteps"
 				if k != undefined and k != 0 do anyFast = true
@@ -4091,7 +4091,7 @@ ca.metre = units.decodeValue "1m"
 				",\"ahead\":" + jsNum spAhead.value + ",\"steer\":" + jsNum spSteer.value + ",\"bank\":" + jsNum spBank.value
 			s += ",\"units\":" + jsStr (units.SystemType as string) + ",\"fps\":" + frameRate as string + \
 				",\"start\":" + (animationRange.start.frame as integer) as string + ",\"end\":" + (animationRange.end.frame as integer) as string + \
-				",\"editRig\":" + jsStr (if isValidNode MaxCarRig_editRoot then MaxCarRig_editRoot.name else "")
+				",\"editRig\":" + jsStr (if isValidNode MaxCarRig_editRoot then MaxCarRig_editRoot.name else "") + ",\"metre\":" + jsNum m
 			-- The right-hand panels keep their settings on their own rollouts.
 			if MaxCarRig_Change != undefined and MaxCarRig_Change.open do (
 				s += ",\"edit\":{\"grounds\":["
@@ -4135,6 +4135,58 @@ ca.metre = units.decodeValue "1m"
 				if roots.count > 0 do select roots
 			)
 		)
+		-- Presets (saved by the PySide panel as JSON files): the rig part is these Car Rig modifier settings.
+		-- Per-car things (spline, progress, speed keys, offsets, wheel size, bumps) stay out. Lengths are kept in
+		-- metres so a preset works in any scene units.
+		fn presetKeys = #(#carType, #suspType, #lookType, #lookAhead, #steerMax, #reverse, #easeOn, #easeStart, #easeStop, \
+			#pathSmooth, #bank, #bankTime, #maxBank, #diveSquat, #startTime, #pitchTime, #maxPitch, #spin, #suspension, #travel, \
+			#rayUp, #tyreSteps, #liftSmooth, #realistic, #bodyFollow, #bodyLag, #proxyOn, #showHelpers, #camStab, #camLevel, \
+			#camType, #cornerSlow, #cornerSpeed, #cornerRadius, #brakeG, #kerbSlow)
+		fn presetLengths = #(#lookAhead, #travel, #rayUp, #cornerRadius)
+		-- The rigs a preset is read from or applied to: the selected rigs, else the one Edit rig follows.
+		fn presetRoots = (
+			global MaxCarRig_editRoot
+			local roots = for o in selection where getUserProp o "MaxCarRig" == true and rigParams o != undefined collect o
+			if roots.count == 0 and isValidNode MaxCarRig_editRoot and rigParams MaxCarRig_editRoot != undefined do roots = #(MaxCarRig_editRoot)
+			roots
+		)
+		-- One rig's settings as JSON, or "{}" when no rig is selected.
+		fn rigPresetText = (
+			local roots = presetRoots(), ca, v, s = "", m = units.decodeValue "1m", keys = presetKeys(), lens = presetLengths()
+			if roots.count == 0 do return "{}"
+			ca = rigParams roots[1]
+			for k in keys do (
+				v = try (getProperty ca k) catch (undefined)
+				if v != undefined do (
+					if findItem lens k != 0 do v = v / m
+					s += (if s == "" then "" else ",") + jsStr (k as string) + ":" + (if isKindOf v BooleanClass then jsBool v else jsNum v)
+				)
+			)
+			"{" + s + "}"
+		)
+		-- Sets the preset's rig settings on roots (the selected rigs when roots is undefined). Returns how many rigs.
+		fn applyRigPreset roots pKeys pVals = (
+			local ca, cur, v, m = units.decodeValue "1m", n = 0, known = presetKeys(), lens = presetLengths()
+			if roots == undefined do roots = presetRoots()
+			for r in roots where isValidNode r and (ca = rigParams r) != undefined do (
+				for i = 1 to pKeys.count where findItem known pKeys[i] != 0 do (
+					cur = try (getProperty ca pKeys[i]) catch (undefined)
+					if cur != undefined do (
+						v = pVals[i]
+						if findItem lens pKeys[i] != 0 do v = v * m
+						if isKindOf cur Integer then v = v as integer
+						else if isKindOf cur BooleanClass then v = (v == true or v == 1)
+						else v = v as float
+						with animate off (try (setProperty ca pKeys[i] v) catch (logLine ("Preset " + pKeys[i] as string + " on " + r.name + " failed: " + getCurrentException())))
+					)
+				)
+				if findItem pKeys #proxyOn != 0 do try (setRigProxy r ca.proxyOn) catch ()
+				n += 1
+			)
+			logLine ("Preset rig settings applied to " + n as string + " rig(s)")
+			n
+		)
+
 		-- Double-click on a part: select it in the viewport.
 		fn pyShowPart c k = (
 			local n

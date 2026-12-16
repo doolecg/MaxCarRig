@@ -4,6 +4,7 @@ The rigs and every button's work stay in CarRig.ms. The SCR button opens that sc
 screen and runs this file. The panel reads the tool's state as JSON (MaxCarRig_UI.pyState) a couple of times a
 second and calls the same functions the classic buttons call (PART 9 of CarRig.ms), so both always agree.
 """
+import glob
 import json
 import os
 import tempfile
@@ -566,6 +567,7 @@ class CarRigPanel(QtWidgets.QWidget):
         self.left.addWidget(self._options())
         self.left.addWidget(self._build())
         self.left.addStretch(1)
+        self.right.addWidget(self._presets())
         self.right.addWidget(self._edit_rig())
         self.right.addWidget(self._masks())
         self.right.addWidget(self._bake())
@@ -579,6 +581,10 @@ class CarRigPanel(QtWidgets.QWidget):
         self.timer.timeout.connect(self.poll)
         self.timer.start()
         self.poll(force=True)
+        try:
+            self.fill_presets()
+        except (OSError, MaxError) as e:
+            print("V1 Car Rig panel: presets folder: " + str(e))
 
     # ---- layout -------------------------------------------------------------------------------------------
 
@@ -607,6 +613,14 @@ class CarRigPanel(QtWidgets.QWidget):
         self.lbl_scene = label("")
         lay.addWidget(self.lbl_status, 1)
         lay.addWidget(self.lbl_scene)
+        self.dd_fps = QtWidgets.QComboBox()
+        self.dd_fps.setToolTip("The scene's frame rate. Animation keeps its timing in seconds, so car speeds stay the "
+                               "same; frame numbers change.")
+        self.dd_fps.setAccessibleName("Scene frame rate")
+        self.dd_fps.activated.connect(self.pick_fps)
+        lay.addWidget(self.dd_fps)
+        self.lbl_range = label("")
+        lay.addWidget(self.lbl_range)
         return w
 
     def _cars(self):
@@ -813,7 +827,7 @@ class CarRigPanel(QtWidgets.QWidget):
         row.setSpacing(px(6))
         self.btn_build = button("Build", "Builds the selected cars (Simple: rides the spline; Body: one BOTTOM on the "
                                 "ground; Per wheel: each wheel on the ground).",
-                                lambda: self.act("MaxCarRig_UI.doBuild()"), primary=True)
+                                self.build, primary=True)
         self.btn_refresh = button("Refresh", "Rebuilds the selected rig with the current tool, keeping its settings, "
                                   "keys and mode.", lambda: self.act("MaxCarRig_UI.doRefresh()"))
         self.btn_remove = button("Remove", "Deletes the selected rig and puts the car back where it was.",
@@ -838,6 +852,28 @@ class CarRigPanel(QtWidgets.QWidget):
         row.addStretch(1)
         lay.addLayout(row)
         return w
+
+    def _presets(self):
+        sec = Section("Presets", "presets", self.settings)
+        self.active_rig = None
+        row = QtWidgets.QHBoxLayout()
+        row.setSpacing(px(6))
+        self.dd_preset = QtWidgets.QComboBox()
+        self.dd_preset.setToolTip("Saved presets. A preset holds the build settings (mode, ground, ray start, options, "
+                                  "layers, proxies, fast preview), Paths ticks, Render masks, a car speed and the "
+                                  "selected rig's Car Rig settings (presets, steering, ease, bank, suspension, "
+                                  "collision detail, corners, camera, display).")
+        self.dd_preset.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+        self.dd_preset.activated.connect(lambda i: setattr(self, "active_rig", None))
+        row.addWidget(self.dd_preset, 1)
+        row.addWidget(button("Load", "Sets the panel from the preset. Its speed goes to the picked cars, its rig "
+                             "settings to the selected rigs and to every rig you build while it stays loaded.",
+                             self.load_preset))
+        row.addWidget(button("Save", "Saves the panel's settings, the selected car's speed and the selected rig's "
+                             "settings as a preset.", self.save_preset))
+        row.addWidget(icon_button("trash", "Delete the preset picked in the list.", self.delete_preset))
+        sec.lay.addLayout(row)
+        return sec
 
     def _edit_rig(self):
         sec = Section("Edit rig", "edit", self.settings)
@@ -1114,7 +1150,9 @@ class CarRigPanel(QtWidgets.QWidget):
                                                           s["rigs"], "" if s["rigs"] == 1 else "s"))
         self.lbl_version.setText("V1 Simple Car Rig v%s (%s)" % (s["version"], s["build"]))
         unit = SHORT_UNITS.get(s["units"].lower(), s["units"])
-        self.lbl_scene.setText("%s · %s fps · %d–%d" % (unit, s["fps"], s["start"], s["end"]))
+        self.lbl_scene.setText(unit + " ·")
+        self.lbl_range.setText("· %d–%d" % (s["start"], s["end"]))
+        self.show_fps(int(s["fps"]))
         self.show_cars()
         self.show_selected()
         self.show_paths()
@@ -1202,7 +1240,9 @@ class CarRigPanel(QtWidgets.QWidget):
             else:
                 speed = ""
             status = car["status"]
-            if car["built"]:
+            if car["built"] and "NO GROUND" in status:
+                status_text, brush = "Built, no ground", warn
+            elif car["built"]:
                 status_text, brush = "Built", muted
             elif status:
                 status_text, brush = status, warn
@@ -1412,6 +1452,162 @@ class CarRigPanel(QtWidgets.QWidget):
             return
         self.act("(MaxCarRig_UI.lbGround.selection = %d; MaxCarRig_UI.doGroundDel())" % i)
 
+    # ---- frame rate ----------------------------------------------------------------------------------------
+
+    FPS_CHOICES = (24, 25, 30, 50, 60)
+
+    def show_fps(self, fps):
+        if self.dd_fps.view().isVisible():
+            return
+        rates = sorted(set(self.FPS_CHOICES) | {fps})
+        items = ["%d fps" % r for r in rates] + ["Custom..."]
+        if [self.dd_fps.itemText(i) for i in range(self.dd_fps.count())] != items:
+            self.dd_fps.clear()
+            self.dd_fps.addItems(items)
+            for i, r in enumerate(rates):
+                self.dd_fps.setItemData(i, r)
+        self.dd_fps.setCurrentIndex(rates.index(fps))
+
+    def pick_fps(self, i):
+        old = int(self.state.get("fps", 25))
+        new = self.dd_fps.itemData(i)
+        if new is None:
+            new, ok = QtWidgets.QInputDialog.getInt(self, "Frame rate", "Frames per second:", old, 1, 240)
+            if not ok:
+                self.show_fps(old)
+                return
+        if new == old:
+            return
+        start, end = self.state.get("start", 0), self.state.get("end", 0)
+        msg = ("Set the scene to %d fps?\n\nAnimation keeps its timing in seconds, so the cars keep their speeds. "
+               "Frame numbers change: frames %d–%d become about %d–%d." %
+               (new, start, end, round(start * new / float(old)), round(end * new / float(old))))
+        if QtWidgets.QMessageBox.question(self, "Frame rate", msg) != QtWidgets.QMessageBox.Yes:
+            self.show_fps(old)
+            return
+        self.act("(frameRate = %d; MaxCarRig_UI.logLine \"Frame rate set to %d fps from the panel\")" % (new, new))
+        self.lbl_status.setText("Scene set to %d fps." % new)
+
+    # ---- presets -------------------------------------------------------------------------------------------
+
+    def preset_dir(self):
+        folder = os.path.join(str(rt.execute("getDir #userScripts")), "V1_SimpleCarRig", "presets")
+        os.makedirs(folder, exist_ok=True)
+        return folder
+
+    def fill_presets(self, pick=None):
+        keep = pick or self.dd_preset.currentText()
+        names = sorted(os.path.splitext(os.path.basename(f))[0] for f in glob.glob(os.path.join(self.preset_dir(), "*.json")))
+        self.dd_preset.clear()
+        self.dd_preset.addItems(names)
+        if keep in names:
+            self.dd_preset.setCurrentIndex(names.index(keep))
+        self.dd_preset.setPlaceholderText("No presets saved yet")
+
+    def save_preset(self):
+        s = self.state
+        name, ok = QtWidgets.QInputDialog.getText(self, "Save preset", "Preset name:", text=self.dd_preset.currentText())
+        name = "".join(ch for ch in name if ch not in '\\/:*?"<>|').strip()
+        if not ok or not name:
+            return
+        path = os.path.join(self.preset_dir(), name + ".json")
+        if os.path.exists(path) and QtWidgets.QMessageBox.question(
+                self, "Save preset", "Replace the preset %s?" % name) != QtWidgets.QMessageBox.Yes:
+            return
+        metre = s["metre"] or 1.0
+        data = {"tool": {"mode": s["mode"], "groundMode": s["groundMode"], "ray": s["ray"] / metre,
+                         "ahead": s["ahead"] / metre, "steer": s["steer"], "bank": s["bank"], "centre": s["centre"],
+                         "fwd": s["fwd"], "ownLayers": s["ownLayers"], "proxies": s["proxies"], "fast": s["fast"],
+                         "spreadBuilt": s["spreadBuilt"], "spreadGap": s["spreadGap"]},
+                "version": s["version"]}
+        if s.get("matte"):
+            data["matte"] = s["matte"]
+        chosen = s.get("chosen")
+        if chosen and chosen[0] <= len(s["cars"]):
+            car = s["cars"][chosen[0] - 1]
+            if car["speed"] > 0:
+                data["car"] = {"speed": car["speed"], "unit": car["unit"], "frames": car["frames"]}
+        try:
+            rig = json.loads(self.mx.run("MaxCarRig_UI.rigPresetText()"))
+        except (MaxError, ValueError):
+            rig = {}
+        if rig:
+            data["rig"] = rig
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+        self.fill_presets(name)
+        self.lbl_status.setText("Saved preset %s%s." % (name, "" if rig else " (no rig selected, so no rig settings)"))
+
+    def load_preset(self):
+        name = self.dd_preset.currentText()
+        if not name:
+            self.lbl_status.setText("No preset picked. Save one first.")
+            return
+        try:
+            with open(os.path.join(self.preset_dir(), name + ".json"), encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError) as e:
+            QtWidgets.QMessageBox.warning(self, "Car Rig", "Can't read the preset %s:\n\n%s" % (name, e))
+            return
+        s = self.state
+        metre = s["metre"] or 1.0
+        t = data.get("tool", {})
+        lines = []
+        for key, code in (("mode", "MaxCarRig_UI.rbMode.state = %d"), ("groundMode", "MaxCarRig_UI.rbGround.state = %d"),
+                          ("centre", "MaxCarRig_UI.ddCentre.selection = %d"), ("fwd", "MaxCarRig_UI.ddFwd.selection = %d")):
+            if key in t:
+                lines.append(code % int(t[key]))
+        for key, control, scale in (("ray", "spRay", metre), ("ahead", "spAhead", metre), ("steer", "spSteer", 1.0),
+                                    ("bank", "spBank", 1.0)):
+            if key in t:
+                lines.append("MaxCarRig_UI.%s.value = (%r)" % (control, float(t[key]) * scale))
+        for key, control in (("ownLayers", "cbRigLayer"), ("spreadBuilt", "cbSpreadBuilt"), ("spreadGap", "cbSpreadGap")):
+            if key in t:
+                lines.append("MaxCarRig_UI.%s.checked = %s" % (control, mxb(t[key])))
+        if "proxies" in t and bool(t["proxies"]) != s["proxies"]:
+            lines.append("MaxCarRig_UI.cbProxy.checked = %s; undo \"Car rig proxies\" on (MaxCarRig_UI.setProxies %s)"
+                         % (mxb(t["proxies"]), mxb(t["proxies"])))
+        if "fast" in t and bool(t["fast"]) != s["fast"]:
+            lines.append("MaxCarRig_UI.cbFast.checked = %s; MaxCarRig_UI.doFast %s" % (mxb(t["fast"]), mxb(t["fast"])))
+        lines.append("MaxCarRig_UI.refreshUI()")
+        matte = data.get("matte")
+        if matte:
+            lines.append("MaxCarRig_Matte.rbMatte.state = %d; MaxCarRig_Matte.spMatteFirst.value = %d; "
+                         "MaxCarRig_Matte.spMatteLast.value = %d; MaxCarRig_Matte.spMatteLast.enabled = %s"
+                         % (int(matte["mode"]), int(matte["first"]), int(matte["last"]), mxb(int(matte["mode"]) == 3)))
+        car = data.get("car")
+        if car and s.get("chosen"):
+            lines.append("MaxCarRig_UI.spCarSpeed.value = (%r); MaxCarRig_UI.ddCarUnit.selection = %d; "
+                         "MaxCarRig_UI.spCarFrames.value = %d; MaxCarRig_UI.applyCarSpeed()"
+                         % (float(car["speed"]), int(car["unit"]) or 1, int(car["frames"])))
+        rig = data.get("rig") or {}
+        if rig:
+            lines.append("MaxCarRig_UI.applyRigPreset undefined %s" % rig_arrays(rig))
+        self.act("(\n" + "\n".join(lines) + "\n)")
+        self.active_rig = rig or None
+        self.lbl_status.setText("Loaded preset %s.%s" % (name, " Its rig settings also go on rigs you build now."
+                                                         if rig else ""))
+
+    def delete_preset(self):
+        name = self.dd_preset.currentText()
+        if not name:
+            return
+        if QtWidgets.QMessageBox.question(self, "Delete preset", "Delete the preset %s?" % name) != \
+                QtWidgets.QMessageBox.Yes:
+            return
+        try:
+            os.remove(os.path.join(self.preset_dir(), name + ".json"))
+        except OSError as e:
+            QtWidgets.QMessageBox.warning(self, "Car Rig", "Can't delete %s:\n\n%s" % (name, e))
+        self.active_rig = None
+        self.fill_presets()
+        self.lbl_status.setText("Deleted preset %s." % name)
+
+    def build(self):
+        self.act("MaxCarRig_UI.doBuild()")
+        if self.active_rig:
+            self.act("MaxCarRig_UI.applyRigPreset MaxCarRig_UI.builtNow %s" % rig_arrays(self.active_rig))
+
     def remove_edit_ground(self):
         i = self.edit_chips.picked()
         if not i:
@@ -1449,7 +1645,7 @@ class CarRigPanel(QtWidgets.QWidget):
 def fit_height(tree, min_rows, most):
     """Sizes a list to its rows (at least min_rows high, at most most pixels), so the panel scrolls instead."""
     row = max(tree.sizeHintForRow(0), px(24)) if tree.topLevelItemCount() else px(24)
-    h = tree.header().sizeHint().height() + 6
+    h = tree.header().sizeHint().height() + px(14)
     rows = 0
     for i in range(tree.topLevelItemCount()):
         item = tree.topLevelItem(i)
@@ -1460,6 +1656,13 @@ def fit_height(tree, min_rows, most):
             h += w.sizeHint().height() if w is not None else row
     h += max(0, min_rows - rows) * row
     tree.setFixedHeight(min(h, most))
+
+
+def rig_arrays(rig):
+    """A preset's rig settings as two MaxScript arrays: names and values."""
+    keys = "#(" + ", ".join("#" + k for k in rig) + ")"
+    vals = "#(" + ", ".join(mxb(v) if isinstance(v, bool) else "(%r)" % float(v) for v in rig.values()) + ")"
+    return keys + " " + vals
 
 
 def mxb(st):
