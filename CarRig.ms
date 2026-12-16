@@ -1776,9 +1776,11 @@ ca.metre = units.decodeValue "1m"
 				tooltip:"One path: every car drives it. Several: cars are spread over them at random, evenly."
 			checkbox cbSpreadBuilt "Built rigs too" checked:true offset:[8,5] \
 				tooltip:"Also moves cars that are already rigged to their new path (each rig is rebuilt, settings and keys kept)."
-			checkbox cbSpreadGap "Random start points" checked:true align:#left across:2 \
-				tooltip:"Cars sharing a path start one behind another with random gaps (the rig's Forward offset), not all on one spot."
-			label lblPaths "No paths picked." align:#left width:320
+			checkbox cbSpreadGap "With random start points" checked:true align:#left across:2 offset:[0,4] \
+				tooltip:"Put cars on paths also gives each car a random start point along its path."
+			button btnStarts "Random start points" width:240 height:26 \
+				tooltip:"Gives the picked cars (or all cars) a random start point along the path they have now, without changing paths. Built rigs move at once."
+			label lblPaths "No paths picked." align:#left width:488
 		)
 		-- Playback speed. Proxies: every car mesh is drawn as its bounding box in the viewports (Display as Box),
 		-- like Forest Pack's box proxies; renders still use the full mesh. Fast preview: every rig's Collision detail
@@ -3412,10 +3414,57 @@ ca.metre = units.decodeValue "1m"
 		)
 		-- Puts the cars on the paths: shuffled, then dealt out one path at a time, so each path gets an even share.
 		-- Cars not built get the path in their Spline part; with Built rigs too, rigged cars are rebuilt on theirs.
-		-- With gaps on, cars sharing a path are spaced along it: each one 8 m behind the next plus a random 0 to 6 m,
-		-- in shuffled order, squeezed to fit in the first 60% of the path on a short spline.
-		fn spreadCars withBuilt withGaps = (
-			local todo, k, t, sp, c, cur, moved = 0, rebuilt = 0, tally, gaps, d, len, spaceM = units.decodeValue "8m"
+		-- Random start points for cars cs, on the path each one has now (a rig's spline, or a listed car's Spline
+		-- part). The first 70% of each path is cut into one stretch per car on it, in random order, and each car
+		-- starts at a random point in the first 70% of its stretch: even a car alone on a path gets a random start,
+		-- and cars sharing a path never start on top of each other. A path too short for 8 m stretches falls back
+		-- to 8 m gaps squeezed to fit. The start point is the rig's Forward offset: set now on built rigs, at build
+		-- on the rest. Returns #(cars placed, cars with no path, rigs whose scripts are too old for an offset).
+		fn randomStarts cs = (
+			local keys = #(), groups = #(), sp, k, len, t, d, pos, c, done = 0, noPath = 0, old = #(), spaceM = units.decodeValue "8m"
+			for c in cs do (
+				sp = if isValidNode carList[c][6] then (nodesFrom (rawProp carList[c][6] "MaxCarRig_inPath"))[1] else carList[c][1][7]
+				if isValidNode sp then (
+					k = findItem keys sp
+					if k == 0 do (
+						append keys sp
+						append groups #()
+						k = keys.count
+					)
+					append groups[k] c
+				) else noPath += 1
+			)
+			for k = 1 to keys.count do (
+				for i = groups[k].count to 2 by -1 do (
+					t = random 1 i
+					c = groups[k][i]
+					groups[k][i] = groups[k][t]
+					groups[k][t] = c
+				)
+				len = curveLength keys[k] 1
+				t = len * 0.7 / groups[k].count
+				pos = if t >= spaceM then (for j = 1 to groups[k].count collect (j - 1 + random 0.0 0.7) * t) \
+					else (for j = 1 to groups[k].count collect amin ((j - 1) * spaceM) (len * 0.7))
+				for j = 1 to groups[k].count do (
+					c = groups[k][j]
+					d = pos[j]
+					while carList[c].count < 7 do append carList[c] undefined
+					carList[c][7] = d
+					if isValidNode carList[c][6] then (
+						-- Rigs built before 0.26.1 have scripts without the Forward offset until they are refreshed.
+						if findString ((try (carList[c][6].transform.controller.script) catch ("")) as string) "offFwd" == undefined then append old carList[c][6].name
+						else setStartGap carList[c][6] d
+					)
+					logLine ("Start point: car " + c as string + " " + (units.formatValue d) + " along " + keys[k].name)
+					done += 1
+				)
+			)
+			#(done, noPath, old)
+		)
+		-- Puts the cars on the paths: shuffled, then dealt out one path at a time, so each path gets an even share.
+		-- Cars not built get the path in their Spline part; with Built rigs too, rigged cars are rebuilt on theirs.
+		fn spreadCars withBuilt withStarts = (
+			local todo, k, t, sp, c, cur, moved = 0, rebuilt = 0, tally, r = undefined
 			showPaths()
 			if pathList.count == 0 then messageBox "Select one or more splines in the viewport and press Use selected splines first." title:"Car Rig"
 			else (
@@ -3427,53 +3476,45 @@ ca.metre = units.decodeValue "1m"
 					todo[k] = t
 				)
 				tally = for p in pathList collect 0
-				gaps = for p in pathList collect #()
-				-- Random start points: the first 70% of each path is cut into one stretch per car on it, and each car
-				-- starts at a random point in the first 70% of its stretch, so even a car alone on a path gets a random
-				-- start and cars sharing one never start on top of each other. A path too short for 8 m stretches
-				-- falls back to 8 m gaps squeezed to fit.
-				for i = 1 to todo.count do (
-					k = (mod (i - 1) pathList.count) as integer + 1
-					append gaps[k] 0.0
-				)
-				for k = 1 to pathList.count where gaps[k].count > 0 do (
-					len = curveLength pathList[k] 1
-					t = len * 0.7 / gaps[k].count
-					if t >= spaceM then gaps[k] = for j = 1 to gaps[k].count collect (j - 1 + random 0.0 0.7) * t
-					else (
-						gaps[k] = for j = 1 to gaps[k].count collect (j - 1) * spaceM
-						d = gaps[k][gaps[k].count]
-						if d > len * 0.7 do gaps[k] = for g in gaps[k] collect g * len * 0.7 / d
-					)
-				)
 				for i = 1 to todo.count do (
 					c = todo[i]
 					k = (mod (i - 1) pathList.count) as integer + 1
 					sp = pathList[k]
 					tally[k] += 1
-					d = if withGaps then gaps[k][tally[k]] else undefined
-					while carList[c].count < 7 do append carList[c] undefined
-					carList[c][7] = d
 					if isValidNode carList[c][6] then (
 						cur = (nodesFrom (rawProp carList[c][6] "MaxCarRig_inPath"))[1]
 						if cur != sp do (
 							logLine ("Paths: rebuild " + carList[c][6].name + " on " + sp.name)
 							doChange carList[c][6] #path sp
 							rebuilt += 1
+							-- A rebuild makes a new rig root: the list follows it.
+							syncScene()
 						)
-						-- A rebuild makes a new rig root: the list follows it before the gap is set.
-						syncScene()
-						if d != undefined and isValidNode carList[c][6] do setStartGap carList[c][6] d
 					) else (
 						carList[c][1][7] = sp
 						logLine ("Paths: car " + c as string + " on " + sp.name)
 					)
 					moved += 1
 				)
+				if withStarts do r = randomStarts todo
 				syncScene()
 				messageBox (if todo.count == 0 then "No cars to place. Built cars are only moved with Built rigs too ticked." \
 					else (moved as string + " car(s) placed" + (if rebuilt > 0 then (", " + rebuilt as string + " rig(s) rebuilt") else "") + ":\n" + \
-						listText (for k = 1 to pathList.count collect (pathList[k].name + " " + tally[k] as string)))) title:"Car Rig"
+						listText (for k = 1 to pathList.count collect (pathList[k].name + " " + tally[k] as string)) + \
+						(if r != undefined and r[3].count > 0 then ("\n\nThese rigs are too old for start points; press Refresh selected rig on them, then Random start points:\n" + listText r[3]) else ""))) title:"Car Rig"
+			)
+		)
+		-- Random start points on their current paths, for the picked cars (or all cars when one or none is picked).
+		on btnStarts pressed do (
+			local cs = chosenCars(), r
+			if cs.count < 2 do cs = for c = 1 to carList.count collect c
+			if cs.count == 0 then messageBox "No cars in the list. Press Auto detect cars, or open a scene with rigs." title:"Car Rig"
+			else (
+				undo "Random start points" on (r = randomStarts cs)
+				syncScene()
+				messageBox (r[1] as string + " car(s) given a random start point. Built rigs move now; the rest when built." + \
+					(if r[2] > 0 then ("\n" + r[2] as string + " car(s) have no spline yet: give them one first (Paths, or their Spline part).") else "") + \
+					(if r[3].count > 0 then ("\n\nThese rigs are too old for start points; press Refresh selected rig on them, then try again:\n" + listText r[3]) else "")) title:"Car Rig"
 			)
 		)
 		on btnPaths pressed do (
