@@ -2589,7 +2589,9 @@ ca.metre = units.decodeValue "1m"
 		-- A colour no car in the list and no rig in the scene has yet.
 		fn freeColour = (
 			local used = (for e in carList collect e[4]), c
-			for r in objects where getUserProp r "MaxCarRig" == true do append used r.wirecolor
+			-- Rig roots are rectangles, so only shapes are looked at: reading user properties on every object in a
+			-- big scene, once per car, made Auto detect slow.
+			for r in shapes where getUserProp r "MaxCarRig" == true do append used r.wirecolor
 			c = (for p in carPalette where findItem used p == 0 collect p)[1]
 			if c == undefined do (
 				c = color 255 0 0
@@ -2630,11 +2632,15 @@ ca.metre = units.decodeValue "1m"
 
 		-- Small colour squares for the list: image 0 is blank (parts), image c is car c's colour.
 		fn swatchImage col = (
-			local b = dotNetObject "System.Drawing.Bitmap" 14 14, g
+			local b = dotNetObject "System.Drawing.Bitmap" 14 14, g, br, pn
 			g = (dotNetClass "System.Drawing.Graphics").FromImage b
+			br = dotNetObject "System.Drawing.SolidBrush" (dnColour (col.r as integer) (col.g as integer) (col.b as integer))
+			pn = dotNetObject "System.Drawing.Pen" (dnColour 20 20 20)
 			g.Clear (dotNetClass "System.Drawing.Color").Transparent
-			g.FillRectangle (dotNetObject "System.Drawing.SolidBrush" (dnColour (col.r as integer) (col.g as integer) (col.b as integer))) 1 1 12 12
-			g.DrawRectangle (dotNetObject "System.Drawing.Pen" (dnColour 20 20 20)) 1 1 11 11
+			g.FillRectangle br 1 1 12 12
+			g.DrawRectangle pn 1 1 11 11
+			br.Dispose()
+			pn.Dispose()
 			g.Dispose()
 			b
 		)
@@ -2700,7 +2706,7 @@ ca.metre = units.decodeValue "1m"
 		-- root) follows the new rig; one whose rig was removed can be built again.
 		fn syncScene = (
 			local rigs, cars, w, b, sp, sl, col, id, hit
-			rigs = for r in objects where getUserProp r "MaxCarRig" == true and rawProp r "MaxCarRig_inCars" != undefined collect r
+			rigs = for r in shapes where getUserProp r "MaxCarRig" == true and rawProp r "MaxCarRig_inCars" != undefined collect r
 			for e in carList where e[6] != undefined and not isValidNode e[6] do (
 				hit = if isValidNode e[1][1] then (for r in rigs where findItem (nodesFrom (rawProp r "MaxCarRig_inCars")) e[1][1] != 0 collect r)[1] else undefined
 				e[6] = hit
@@ -2852,7 +2858,7 @@ ca.metre = units.decodeValue "1m"
 		)
 
 		on btnAuto pressed do (
-			local bodies
+			local bodies, t0 = timeStamp()
 			logLine "Auto detect cars"
 			bodies = findBodies()
 			-- Built cars stay in the list; the rest are found again.
@@ -2862,6 +2868,7 @@ ca.metre = units.decodeValue "1m"
 			dedupe()
 			refreshUI()
 			syncScene()
+			logLine ("Auto detect took " + (timeStamp() - t0) as string + " ms for " + carList.count as string + " cars")
 			if bodies.count == 0 do messageBox "No cars found. Name each car's body BODY (RED_BODY, BODY_2... for several cars), or select a car and press Add selection as a car. Cars already rigged are skipped." title:"Car Rig"
 		)
 		-- The selection is one car: wheels inside it are found by name, the rest picked in the list.
