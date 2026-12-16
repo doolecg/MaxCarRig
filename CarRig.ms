@@ -1293,9 +1293,9 @@ buttonText:"SCR"
 
 		-- PART 4. Small helpers used by the tool (not by the rig scripts).
 
-		local toolVersion = "1.0.0"
+		local toolVersion = "1.0.1"
 		-- The test build within a version, so a log or the About panel says exactly which file is loaded.
-		local toolBuild = "1.0.1-beta2"
+		local toolBuild = "release"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (

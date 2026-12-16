@@ -1,9 +1,11 @@
-# V1 Simple Car Rig 1.0.0
+# V1 Simple Car Rig 1.0.1
 
 A new look and a new way to work. The tool now opens as a dockable panel inside 3ds Max, laid out in two columns with every panel in one place. The rigs underneath work exactly as before, so scenes rigged with 0.26 to 0.28 keep working.
 
+1.0.1 is the first public 1.0 release. It includes everything planned for 1.0.0 plus the fixes found while testing it.
+
 ## Install
-1. Drag `V1_SimpleCarRig_1.0.0.mzp` onto a 3ds Max viewport.
+1. Drag `V1_SimpleCarRig_1.0.1.mzp` onto a 3ds Max viewport.
 2. The panel opens, and the SCR button is added under the V1_Scripts category for toolbars and hotkeys.
 3. In scenes rigged with an older version, select each rig and press Refresh to give it the new scripts.
 
@@ -14,10 +16,16 @@ The panel needs 3ds Max 2025 or newer and is built for 3ds Max 2026. On older ve
 - **Cars table.** Each car shows its colour, Matte ID, speed and status. Click a car to see its parts. Drag a part onto another part, or onto another car, to swap them. Double-click a part to select it in the scene. Ctrl+click and Shift+click pick several cars.
 - **Everything in one panel.** Cars, Selected car, Paths, Ground, Options, Build, Edit rig, Render masks, Bake, Testing and About. Short labels, with the full help in tooltips.
 - **Presets.** Save, Load and Delete named presets. A preset holds the build settings, the masks setup, a car speed and the selected rig's settings (suspension, collision detail, easing, bank, corners, camera and display). Loading one applies them to the selected rigs and to every rig you build while it's loaded.
-- **Frame rate.** Set the scene to 24, 25, 30, 50, 60 or a custom fps from the bottom bar. Animation keeps its timing in seconds, so the cars keep their speeds.
+- **Frame rate.** Set the scene to 24, 25, 30, 50, 60 or a custom fps from the bottom bar. Animation keeps its timing in seconds, so the cars keep their speeds. The panel checks the rate really changed.
 - **Size.** About > Size scales the whole panel from 80% to 125%.
-- **Ground found for you.** If no objects are named CAR SURFACE, Detect now fills the ground list with whatever lies under the paths, so Body and Per wheel builds sit on the road.
+- **Ground found for you.** If no objects are named CAR SURFACE, Detect fills the ground list with whatever lies under the paths, so Body and Per wheel builds sit on the road.
 - **Proxies off by default.** New rigs show the real car mesh. The Proxies box is ticked only when the scene already shows proxies.
+
+## Fixes in 1.0.1
+- Detect no longer gives several cars the same leftover BOTTOM. Remove rig keeps BOTTOM helpers and puts cars back in one spot, so every car found the same old one. Each car now gets its own, the nearest free one.
+- Grounds deleted from the scene (or lost when a scene reloads, as after the Test scene self-test) are dropped from the ground list. Before, they showed as "-" and made an empty list look full, so ground wasn't found and one car could build in Per wheel with no ground.
+- Self-test: the tyre ground check no longer reports spinning tyres as sunk (it measured a turned bounding box), and its Add selection test runs again.
+- The log records the frame rate whenever a scene opens.
 
 ## Also since 0.27
 - Car colours: each car's rig is drawn in its own colour.
@@ -28,11 +36,10 @@ The panel needs 3ds Max 2025 or newer and is built for 3ds Max 2026. On older ve
 - Change a built rig's mode (Simple, Body, Per wheel) from Edit rig.
 - Self-test: run it on a test scene or your own. Your scene is held and put back afterwards.
 - Fixes: tyres sinking into the road, faster ground rays, and several 3ds Max 2026 errors.
-- Self-test: the tyre ground check no longer reports spinning tyres as sunk (it measured a turned bounding box), and its Add selection test runs again.
 
 ## Known issues
-- Per wheel mode still needs a full check on a production scene with ground. The self-test covers it on its own test scene.
-- Opening or fetching a scene restores that scene's own frame rate. If the fps looks wrong after a reload, set it again from the bottom bar. The log now records the frame rate whenever a scene opens.
+- Opening or fetching a scene restores that scene's own frame rate. If the fps looks wrong after a reload, set it again from the bottom bar.
+- Per wheel with several ground objects costs about 150 to 190 ms a frame per rig. Use Fast preview or Proxies for smoother playback with many cars.
 - The panel drives the classic window, which stays open off screen. If the panel ever stops responding, close it and press SCR again.
 
 # V1 Simple Car Rig 0.28.0
