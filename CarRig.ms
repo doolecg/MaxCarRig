@@ -2962,10 +2962,14 @@ ca.metre = units.decodeValue "1m"
 		)
 		-- A new Matte ID goes on the car's objects and rig, and the tool's MultiMatte elements follow if there are any.
 		on spMatte changed v do (
-			local p = chosen()
+			local p = chosen(), mattes
 			if p != undefined and p[1] <= carList.count do (
 				setMatteID p[1] v
-				if isVray() and ourMattes().count > 0 do try (makeMattes()) catch (logLine ("MultiMatte update failed: " + getCurrentException()))
+				-- A call's result is put in a variable before reading .count: MaxScript cannot parse f().count.
+				if isVray() do (
+					mattes = ourMattes()
+					if mattes.count > 0 do try (makeMattes()) catch (logLine ("MultiMatte update failed: " + getCurrentException()))
+				)
 				fillTree()
 			)
 		)
