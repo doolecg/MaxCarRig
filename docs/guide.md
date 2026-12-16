@@ -116,6 +116,7 @@ Select the rig's rectangle first. The panel then follows that rig, so you can se
 - Add selected ground, Remove from list, Add CAR SURFACE: change the rig's ground. Each change rebuilds the rig at once.
 - New spline for selected rigs: move every selected rig (or the one shown) to another spline, keeping settings and keys.
 - New BOTTOM for this rig: place a helper where the car should meet the ground (at the current frame), then pick it. The rig is rebuilt with it, keeping settings and keys.
+- Rig mode and Change rig mode: switch a built rig between Simple, Body and Per wheel. The rig is rebuilt, keeping settings and keys. Refresh keeps the mode the rig was built in, so use this to change it. Per wheel needs the car's four wheels and ground on the rig: add ground first.
 - Offset from spline and ground: Side moves the car left (+) or right (-) of the spline, Forward moves it along the spline, Height lifts or drops it so it sits right on the road. They change every selected rig. With Auto Key on they set a key, so a car can drift across a lane or pull ahead. Rigs built before 0.26.1 need Refresh selected rig first.
 
 ### Render masks (MultiMatte)

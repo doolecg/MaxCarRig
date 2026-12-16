@@ -2092,7 +2092,7 @@ ca.metre = units.decodeValue "1m"
 		-- Fills the Edit rig panel from the rig it is following.
 		fn showEditRig = (
 			global MaxCarRig_editRoot
-			local r = MaxCarRig_editRoot, lblEdit, lbEditGround, ca
+			local r = MaxCarRig_editRoot, lblEdit, lbEditGround, ca, md
 			-- The panel's controls live on the Edit rig panel, which may not be added yet.
 			if MaxCarRig_Change == undefined or not MaxCarRig_Change.open do return undefined
 			lblEdit = MaxCarRig_Change.lblEdit
@@ -2100,6 +2100,8 @@ ca.metre = units.decodeValue "1m"
 			if isValidNode r and getUserProp r "MaxCarRig" == true and rawProp r "MaxCarRig_inCars" != undefined then (
 				lblEdit.text = "Changing: " + r.name + (if getUserProp r "MaxCarRig_inMode" == 1 then "  (Simple mode does not use ground)" else "")
 				lbEditGround.items = for n in nodesFrom (rawProp r "MaxCarRig_inGrounds") where isValidNode n collect n.name
+				md = getUserProp r "MaxCarRig_inMode"
+				MaxCarRig_Change.rbEditMode.state = if isKindOf md Integer and md >= 1 and md <= 3 then md else 2
 				ca = rigParams r
 				if ca != undefined do (
 					MaxCarRig_Change.spOffSide.value = try (ca.offSide) catch (0.0)
@@ -3123,7 +3125,7 @@ ca.metre = units.decodeValue "1m"
 		)
 		-- Builds one car from its list entry; the result shows on the car's line.
 		fn buildCar c = (
-			local sl = carList[c][1], r, wasMode, fca
+			local sl = carList[c][1], r, wasMode, fca, fellBack
 			if isBuilt c or not isValidNode sl[1] do return undefined
 			resetCar()
 			carNodes = if carList[c][3].count > 0 then (for n in carList[c][3] where isValidNode n collect n) else withDescendants #(sl[1])
@@ -3137,11 +3139,16 @@ ca.metre = units.decodeValue "1m"
 			if rbGround.state == 1 and groundList.count == 0 do findSurfaces()
 			-- Per wheel needs four wheels and ground: a car without them is built in Body mode.
 			wasMode = rbMode.state
-			if rbMode.state == 3 and ((for w in wheelNodes where w != undefined collect w).count < 4 or groundList.count == 0) do rbMode.state = 2
+			fellBack = rbMode.state == 3 and ((for w in wheelNodes where w != undefined collect w).count < 4 or groundList.count == 0)
+			if fellBack do (
+				rbMode.state = 2
+				logLine ("Car " + c as string + ": Per wheel needs 4 wheels and ground, built in Body mode")
+			)
 			r = buildCurrent batch:true
 			rbMode.state = wasMode
 			carList[c][2] = if r[1] == undefined then ("not built: " + r[2] as string) \
-				else if rbMode.state > 1 and rbGround.state == 1 and groundList.count == 0 then ("built " + r[1].name + ", NO GROUND: rides on the spline. Add ground on the rig.") \
+				else if rbMode.state > 1 and rbGround.state == 1 and groundList.count == 0 then ("built " + r[1].name + ", NO GROUND: rides on the spline, Body mode. Add ground, then Rig mode Per wheel in Edit rig.") \
+				else if fellBack then ("built " + r[1].name + " in Body mode (Per wheel needs 4 wheels and ground)") \
 				else ("built " + r[1].name)
 			if r[1] != undefined do (
 				append builtNow r[1]
@@ -3403,7 +3410,7 @@ ca.metre = units.decodeValue "1m"
 		-- Rebuilds a rig with the given spline and ground, keeping every Car Rig modifier setting and the Progress
 		-- keys. The spline and ground are read fresh, so edits to them are picked up. If the spline is swapped and
 		-- Keep speed is on, the Progress keys are stretched to the new spline's length.
-		fn rebuildRig root path grounds newBottom:undefined = (
+		fn rebuildRig root path grounds newBottom:undefined newMode:undefined = (
 			local ca, saved, keep, cars, oldPath, bottom, wheels, mode, fwdIndex, usePivot, useLayer, newRoot, newCa, c, v
 			local edits = #(undefined, undefined, undefined, undefined), bottomLocal, loc, sc, k, cams = #(), col, mid
 			global MaxCarRig_grids, MaxCarRig_splines5
@@ -3416,6 +3423,7 @@ ca.metre = units.decodeValue "1m"
 			if newBottom != undefined do bottom = newBottom
 			wheels = for n in nodesFrom (rawProp root "MaxCarRig_inWheels") collect (if isValidNode n then n else undefined)
 			mode = getUserProp root "MaxCarRig_inMode"
+			if newMode != undefined do mode = newMode
 			fwdIndex = getUserProp root "MaxCarRig_inFwd"
 			usePivot = getUserProp root "MaxCarRig_inPivot" == true
 			useLayer = getUserProp root "MaxCarRig_inLayer" == true
@@ -3510,16 +3518,16 @@ ca.metre = units.decodeValue "1m"
 		-- added without losing it. Each change rebuilds the rig at once (as Refresh does) with the new spline or
 		-- ground list.
 		fn rigGrounds r = for n in nodesFrom (rawProp r "MaxCarRig_inGrounds") where isValidNode n collect n
-		fn changeRig r path grounds newBottom:undefined = (
+		fn changeRig r path grounds newBottom:undefined newMode:undefined = (
 			global MaxCarRig_editRoot
-			local newRoot = rebuildRig r path grounds newBottom:newBottom
+			local newRoot = rebuildRig r path grounds newBottom:newBottom newMode:newMode
 			if newRoot != undefined do MaxCarRig_editRoot = newRoot
 			showEditRig()
 		)
 		-- One change to a built rig. action: #add (arg = nodes; groups count as their meshes), #remove (arg = list
 		-- index), #surface (every CAR SURFACE object not yet in the list), #path (arg = the new spline).
 		fn doChange r action arg = (
-			local grounds, path, carAll, surfs, added = #()
+			local grounds, path, carAll, surfs, added = #(), wheels
 			if not isValidNode r then messageBox "Select a rig first (the ..._CarRig rectangle)." title:"Car Rig"
 			else if action == #refresh and rawProp r "MaxCarRig_inCars" != undefined then
 				changeRig r (nodesFrom (rawProp r "MaxCarRig_inPath"))[1] (rigGrounds r)
@@ -3528,6 +3536,18 @@ ca.metre = units.decodeValue "1m"
 			else if action == #attachCam then
 				undo "Attach camera to rig" on (addCamera r arg undefined; select arg)
 			else if rawProp r "MaxCarRig_inCars" == undefined then messageBox "This rig was built with an older version. Remove it and build it once more; after that it can be changed." title:"Car Rig"
+			else if action == #mode then (
+				-- Per wheel needs the rig's four wheels and some ground; the other modes rebuild as they are.
+				wheels = for n in nodesFrom (rawProp r "MaxCarRig_inWheels") where isValidNode n collect n
+				grounds = rigGrounds r
+				if arg == getUserProp r "MaxCarRig_inMode" then messageBox ("This rig is already in " + modeNames[arg] + " mode.") title:"Car Rig"
+				else if arg == 3 and wheels.count < 4 then messageBox "Per wheel needs the car's four wheels, and this rig was built without them.\n\nRemove the rig, set the four wheels in the Cars list, choose Per wheel and build again." title:"Car Rig"
+				else if arg == 3 and grounds.count == 0 then messageBox "Per wheel needs ground under the wheels, and this rig has none.\n\nAdd ground first (Add selected ground or Add CAR SURFACE), then change the mode." title:"Car Rig"
+				else (
+					logLine ("Rig mode: " + r.name + " to " + modeNames[arg])
+					changeRig r (nodesFrom (rawProp r "MaxCarRig_inPath"))[1] grounds newMode:arg
+				)
+			)
 			else if action != #path and action != #bottom and getUserProp r "MaxCarRig_inMode" == 1 then messageBox "This rig is in Simple mode, which does not use ground." title:"Car Rig"
 			else (
 				grounds = rigGrounds r
@@ -3809,6 +3829,9 @@ ca.metre = units.decodeValue "1m"
 			pickbutton pbEditPath "New spline for selected rigs" filter:isShape width:240 height:26
 			pickbutton pbEditBottom "New BOTTOM for this rig" width:488 height:26 \
 				tooltip:"Place a helper where the car should meet the ground (at the current frame), then pick it. Settings and keys are kept."
+			radiobuttons rbEditMode "Rig mode" labels:#("Simple (spline only)", "Body (BOTTOM)", "Per wheel (4 wheels)") columns:3 align:#left default:2
+			button btnEditMode "Change rig mode" width:488 height:26 \
+				tooltip:"Rebuilds this rig in the mode picked above. Settings and keys are kept. Per wheel needs four wheels and ground."
 		)
 		-- Moves the car off the spline's line and up or down from the ground. Changes every selected rig;
 		-- with Auto Key on it sets a key at the current frame.
@@ -3846,6 +3869,10 @@ ca.metre = units.decodeValue "1m"
 		on pbEditBottom picked o do (
 			global MaxCarRig_editRoot
 			MaxCarRig_UI.doChange MaxCarRig_editRoot #bottom o
+		)
+		on btnEditMode pressed do (
+			global MaxCarRig_editRoot
+			MaxCarRig_UI.doChange MaxCarRig_editRoot #mode MaxCarRig_Change.rbEditMode.state
 		)
 		on btnEditSurf pressed do (
 			global MaxCarRig_editRoot

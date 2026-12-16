@@ -17,6 +17,8 @@
 - Fixed: the Car Rig modifier's Ground list was always empty.
 - Rig colours are kept on the rig and drawn again whenever the list is read, so they can't drift.
 - Shorter panel names: Cars, Edit rig, Render masks, Bake, Testing, About. The V1 strip sits above them and can't be folded away.
+- Edit rig: Rig mode and Change rig mode switch a built rig between Simple, Body and Per wheel (settings and keys kept). Refresh keeps the rig's mode.
+- A car set to Per wheel but built in Body mode (no ground or fewer than four wheels) now says so in the Cars list and the log.
 - Fixed: "Bad free thunk local member index" from Put cars on paths (3ds Max 2026). Every loop in the tool that reused a local's name now has its own name, including Bake and Speed test.
 
 ---
