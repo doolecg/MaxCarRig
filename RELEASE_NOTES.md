@@ -1,3 +1,50 @@
+# V1 Simple Car Rig 0.28.0
+
+0.27.0 only went out as test builds (fix1 to fix15). Everything in them is in this release.
+
+## Cars panel layout
+- Short labels with the help text in tooltips (hover a control to read it).
+- Small buttons in one row under each list: Cars (Pick part, Clear part, Remove car, BOTTOM Pick and Make), Paths (+, -, Find, Place cars, Random starts, Shuffle) and Ground (+, -, Clear).
+- Detect and Add selected sit at the top of the Cars box; Guide is a small button at the top.
+- Selected car: colour, ID, speed, unit and frames on one line.
+- Build strip at the bottom: mode (Simple, Body, Per wheel), All cars, then Build, Refresh and Remove, then Own layers, Proxies and Fast preview. The scene's units, frame rate and frame range show under it.
+- The V1 strip at the top is gone; the version shows in the window title and About.
+- Button names are shorter: Detect, Add selected, Build, Refresh, Remove (Build all, Refresh all, Remove all with All cars ticked).
+
+## New
+- Car colours: every car in the Cars list gets its own colour, shown as a square before its name, and its rig (rectangle, BOTTOM, aim, wheel helpers, tyre outlines, camera mounts) is drawn in it. Rig colour changes it for the selected car. Refresh keeps it.
+- Rigs in the scene are listed: when the tool opens and when a scene is opened, every rig is read back into the Cars list with its parts, colour and ID. Rigs built before 0.27 get a colour the first time.
+- Render masks panel (V-Ray MultiMatte): one ID for all cars or one ID per car. Sets each car's Object ID and adds CarRig_MultiMatte_... render elements, three IDs each.
+- Random IDs in Render masks: each car gets a random ID in a range (all different while the range allows).
+- Paths: pick one spline or several and Put cars on paths. One path: every car drives it. Several: cars are spread over them at random, evenly. Built rigs too moves rigged cars (rebuilt, settings and keys kept). Random start points puts each car at a random point in the first 70% of its path, never on top of another car (the Forward offset).
+- Pick several cars in the list (Ctrl+click, Shift+click): Remove car, Build selected car, Rig colour and Matte ID act on all of them, and their rigs are selected for Edit rig.
+- Playback speed: car-shaped viewport proxies (body and cylinder wheels, never render; the real car is hidden in viewports and shown for renders), switchable per rig on the modifier's new display panel (Proxy or Car mesh, plus Show rig helpers); Fast preview (Collision detail 4 on every rig, old value kept, also applied to rigs built while it is on).
+- Speed before rigging: set km/h or mph for the selected or picked cars; used at build (like Set run from speed), applied at once to built cars.
+- Paths list: Auto detect cars lists every spline with PATH in its name (PATH1, PATH2, CAR PATH, any case). The list shows each path's length and which cars drive it, with Add selected, Remove and Find PATH splines.
+- Run frames and frame rate: set a speed (km/h, mph or now m/s) and how many frames the run lasts, e.g. 15 m/s over 700 frames, on the rig (with a frame rate: Scene, 24, 25, 30, 50, 60) or in the Cars panel. The rig shows how far that is against the spline; short of it the car stops part way, past the end it arrives early and waits.
+- Matte ID in the Cars panel changes one car's ID afterwards; the MultiMatte elements follow.
+
+## Changed
+- About shows the full version and build; the log's Opened tool line has it too.
+- New rigs show the car mesh in viewports; proxies are off by default (tick Show proxies or pick Proxy on the rig for faster playback).
+- Wide screens (1300 px and up): the tool opens in two columns, Cars on the left and Edit rig, Render masks, Bake, Testing and About on the right, each scrolling on its own. The Cars list is shorter (about 7 rows).
+- Fixed: Progress could dip between keys (smooth tangents overshoot), so the car rolled back for a few frames. Every Progress key the tool writes is linear, Refresh makes old keys linear and drops any that go backwards, and Set run from speed keeps only the first and last key. The self-test checks every frame of every rig.
+- Auto detect cars keeps built cars in the list instead of clearing it.
+- Fixed: the Car Rig modifier's Ground list was always empty.
+- Rig colours are kept on the rig and drawn again whenever the list is read, so they can't drift.
+- Shorter panel names: Cars, Edit rig, Render masks, Bake, Testing, About.
+- Edit rig: Rig mode and Change rig mode switch a built rig between Simple, Body and Per wheel (settings and keys kept). Refresh keeps the rig's mode.
+- Fixed: tyres sank into the road by the car's ground clearance. A BOTTOM made by the tool now sits at the bottom of the tyres, not under the body. Rigs built before need Remove and Build again (Refresh keeps the old BOTTOM).
+- Faster ground: each ground ray is remembered and reused (body, suspension, spin and nearby frames cast the same rays), and ground objects are checked for changes once a second instead of on every ray.
+- Self-test: with no CAR SURFACE names, it finds the ground under the cars' paths and builds Per wheel; Remove rig check only counts the removed rigs' helpers; matte ID shows none until set.
+- Fixed: the self-test stopped at once on Max 2026 ("Unknown property: tagOf in Scene"); its counts no longer sit inside larger expressions.
+- Self-test (Testing panel): runs every feature on a test scene or your own scene (held and put back), logs PASS, WARN or FAIL per step, timings, and tyre-to-ground gaps.
+- Build all cars and Bake all rigs are now an All cars / All rigs tick box beside the single buttons.
+- A car set to Per wheel but built in Body mode (no ground or fewer than four wheels) now says so in the Cars list and the log.
+- Fixed: "Bad free thunk local member index" from Put cars on paths (3ds Max 2026). Every loop in the tool that reused a local's name now has its own name, including Bake and Speed test.
+
+---
+
 # V1 Simple Car Rig 0.26.1
 
 ## New
