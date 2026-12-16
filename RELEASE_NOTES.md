@@ -6,6 +6,8 @@
 - Render masks panel (V-Ray MultiMatte): one ID for all cars or one ID per car. Sets each car's Object ID and adds CarRig_MultiMatte_... render elements, three IDs each.
 - Random IDs in Render masks: each car gets a random ID in a range (all different while the range allows).
 - Paths: pick one spline or several and Put cars on paths. One path: every car drives it. Several: cars are spread over them at random, evenly. Built rigs too moves rigged cars (rebuilt, settings and keys kept). Random start gaps spaces cars sharing a path one behind another with random gaps (the Forward offset).
+- Pick several cars in the list (Ctrl+click, Shift+click): Remove car, Build selected car, Rig colour and Matte ID act on all of them, and their rigs are selected for Edit rig.
+- Playback speed: Cars as boxes in viewports (box proxies, renders full) and Fast preview (Collision detail 4 on every rig, old value kept).
 - Matte ID in the Cars panel changes one car's ID afterwards; the MultiMatte elements follow.
 
 ## Changed

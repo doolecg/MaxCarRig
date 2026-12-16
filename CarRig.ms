@@ -1747,7 +1747,8 @@ ca.metre = units.decodeValue "1m"
 			dotNetControl tv "System.Windows.Forms.TreeView" width:488 height:250 offset:[0,4]
 			pickbutton pbSlot "Pick from scene" width:158 height:26 across:3 offset:[0,4] tooltip:"Select a part in the list, then pick its object in the viewport."
 			button btnClearSlot "Clear part" width:158 height:26 offset:[0,4]
-			button btnDelCar "Remove car" width:158 height:26 offset:[0,4]
+			button btnDelCar "Remove car" width:158 height:26 offset:[0,4] \
+				tooltip:"Takes the selected car (or every Ctrl/Shift-picked car) off the list. Rigs stay in the scene."
 			-- BOTTOM is where the car meets the ground: the lowest point of the tyres, centred under the car.
 			pickbutton pbBottom "Set BOTTOM for selected car" width:240 height:26 across:2 \
 				tooltip:"Select the car in the list, then pick the helper (or any object) that marks the bottom of the car."
@@ -1773,6 +1774,16 @@ ca.metre = units.decodeValue "1m"
 			checkbox cbSpreadGap "Random start gaps" checked:true align:#left across:2 \
 				tooltip:"Cars sharing a path start one behind another with random gaps (the rig's Forward offset), not all on one spot."
 			label lblPaths "No paths picked." align:#left width:320
+		)
+		-- Playback speed. Proxies: every car mesh is drawn as its bounding box in the viewports (Display as Box),
+		-- like Forest Pack's box proxies; renders still use the full mesh. Fast preview: every rig's Collision detail
+		-- drops to 4 rays per tyre, the main per-frame cost of the ground scripts; untick it before the final render.
+		group "Playback speed (all cars)"
+		(
+			checkbox cbProxy "Cars as boxes in viewports (renders full)" across:2 \
+				tooltip:"Draws every car part as a box in the viewports, so heavy car models stop slowing playback. Renders are not affected."
+			checkbox cbFast "Fast preview (low tyre detail)" \
+				tooltip:"Sets every rig's Collision detail to 4 for quicker playback and keeps the old value. Untick before rendering or baking."
 		)
 		group "Mode"
 		(
@@ -2569,7 +2580,7 @@ ca.metre = units.decodeValue "1m"
 		-- BOTTOM, spline); status "" until built or failed; parts = the car's objects when it was added from a
 		-- selection (else the body and everything inside it); colour = the car's swatch and rig colour; matte ID =
 		-- its Object ID (0 none); rig = its rig root once built (or found in the scene), else undefined.
-		local carList = #(), dragTag = undefined, builtNow = #(), swatches = undefined, pathList = #()
+		local carList = #(), dragTag = undefined, builtNow = #(), swatches = undefined, pathList = #(), picks = #(), lastPick = undefined
 		-- Car colours, far apart and readable on a dark viewport. After these, hues are spread round the wheel.
 		local carPalette = #((color 255 91 35), (color 60 170 255), (color 120 220 60), (color 255 215 40), \
 			(color 230 70 200), (color 40 220 200), (color 255 130 130), (color 160 120 255), \
@@ -2599,6 +2610,13 @@ ca.metre = units.decodeValue "1m"
 			if n == undefined then undefined else for x in filterString (n.Tag as string) "_" collect (x as integer)
 		)
 		fn isBuilt c = matchPattern carList[c][2] pattern:"built*"
+		-- Several cars can be picked: Ctrl+click adds or drops a car, Shift+click picks a run of cars. Remove car,
+		-- Build selected car, Rig colour and Matte ID then act on all of them. With none picked, the selected car.
+		fn chosenCars = (
+			local p = chosen()
+			picks = for c in picks where c <= carList.count collect c
+			if picks.count > 0 then picks else if p != undefined and p[1] <= carList.count then #(p[1]) else #()
+		)
 
 		-- A colour no car in the list and no rig in the scene has yet.
 		fn freeColour = (
@@ -2691,6 +2709,10 @@ ca.metre = units.decodeValue "1m"
 				tn.SelectedImageIndex = c
 				if isBuilt c then tn.ForeColor = dnColour 140 140 140
 				else if miss.count > 0 do tn.ForeColor = dnColour 255 140 60
+				if findItem picks c != 0 do (
+					tn.BackColor = dnColour 60 95 140
+					tn.ForeColor = dnColour 255 255 255
+				)
 				for k = 1 to 7 do (
 					n = sl[k]
 					txt = slotNames[k] + ":  " + (if isValidNode n then n.name else if k == 6 then "(made at build)" else if k == 7 then "(straight 30 m spline made at build)" else "(missing)")
@@ -2707,6 +2729,21 @@ ca.metre = units.decodeValue "1m"
 			tv.EndUpdate()
 			if sel != undefined and sel[1] <= carList.count do
 				tv.SelectedNode = if sel.count > 1 then tv.Nodes.Item[sel[1] - 1].Nodes.Item[sel[2] - 1] else tv.Nodes.Item[sel[1] - 1]
+		)
+		-- Shows which cars are picked, without rebuilding the list.
+		fn paintPicks = (
+			local tn, none = (dotNetClass "System.Drawing.Color").Empty
+			for c = 1 to amin tv.Nodes.Count carList.count do (
+				tn = tv.Nodes.Item[c - 1]
+				if findItem picks c != 0 then (
+					tn.BackColor = dnColour 60 95 140
+					tn.ForeColor = dnColour 255 255 255
+				) else (
+					tn.BackColor = none
+					tn.ForeColor = if isBuilt c then dnColour 140 140 140 \
+						else if (for k = 1 to 5 where not isValidNode carList[c][1][k] collect k).count > 0 then dnColour 255 140 60 else none
+				)
+			)
 		)
 		-- The colour and Matte ID controls follow the car selected in the list.
 		fn showCarProps = (
@@ -2756,12 +2793,13 @@ ca.metre = units.decodeValue "1m"
 		-- A scene opened, reset or new: the list is read again from the scene.
 		fn onSceneOpened = (
 			carList = #()
+			picks = #()
 			syncScene()
 		)
 		fn watchScene = (
 			callbacks.removeScripts id:#MaxCarRigFile
 			for ev in #(#filePostOpen, #systemPostReset, #systemPostNew) do
-				callbacks.addScript ev "try (MaxCarRig_UI.onSceneOpened()) catch ()" id:#MaxCarRigFile
+				callbacks.addScript ev "try (MaxCarRig_UI.onSceneOpened(); MaxCarRig_UI.showSpeedState()) catch ()" id:#MaxCarRigFile
 		)
 
 		-- MultiMatte (V-Ray): each car's Matte ID is the Object ID (G-Buffer channel) of all its render objects.
@@ -2896,6 +2934,7 @@ ca.metre = units.decodeValue "1m"
 				carList[c][6] = r[1]
 				paintRig r[1] carList[c][4]
 				if carList[c].count >= 7 and carList[c][7] != undefined do setStartGap r[1] carList[c][7]
+				if cbProxy.checked do for o in carParts c do o.boxmode = true
 				if carList[c][5] > 0 do setMatteID c carList[c][5]
 			)
 			resetCar()
@@ -2907,6 +2946,7 @@ ca.metre = units.decodeValue "1m"
 			bodies = findBodies()
 			-- Built cars stay in the list; the rest are found again.
 			carList = for e in carList where isValidNode e[6] collect e
+			picks = #()
 			-- The call is in brackets: inside a function call's arguments a bare call can be misread.
 			for b in bodies do append carList (newEntry (detectSlots b) #())
 			dedupe()
@@ -2936,9 +2976,14 @@ ca.metre = units.decodeValue "1m"
 				tv.SelectedNode = tv.Nodes.Item[carList.count - 1]
 			)
 		)
+		-- Takes the cars off the list only: their rigs stay in the scene (Remove selected rig deletes a rig).
 		on btnDelCar pressed do (
-			local p = chosen()
-			if p != undefined do (deleteItem carList p[1]; fillTree())
+			local cs = sort (chosenCars())
+			for i = cs.count to 1 by -1 do deleteItem carList cs[i]
+			picks = #()
+			lastPick = undefined
+			fillTree()
+			showCarProps()
 		)
 		-- BOTTOM must stay free: not part of this car, and not another rig's (the theft guard).
 		fn setBottom c o = (
@@ -3010,20 +3055,39 @@ ca.metre = units.decodeValue "1m"
 			if isValidNode n do select n
 		)
 		on tv AfterSelect s e do showCarProps()
+		-- Ctrl+click and Shift+click pick several cars; a plain click picks one. Picking several cars with rigs selects
+		-- those rigs in the scene too, so Edit rig (offsets, new spline) changes them all at once.
+		on tv NodeMouseClick s e do (
+			local c = (filterString (e.Node.Tag as string) "_")[1] as integer, i, a, b, roots
+			if keyboard.controlPressed then (
+				i = findItem picks c
+				if i != 0 then deleteItem picks i else append picks c
+			) else if keyboard.shiftPressed and lastPick != undefined then (
+				a = amin lastPick c
+				b = amax lastPick c
+				picks = for i = a to b collect i
+			) else picks = #(c)
+			if not keyboard.shiftPressed do lastPick = c
+			-- Only the colours change: rebuilding the list inside its own click event would drop the clicked line.
+			paintPicks()
+			if picks.count > 1 do (
+				roots = for i in picks where isValidNode carList[i][6] collect carList[i][6]
+				if roots.count > 0 do select roots
+			)
+		)
 		-- A new colour shows on the car's swatch at once and redraws its rig, if it has one.
 		on cpCar changed col do (
-			local p = chosen()
-			if p != undefined and p[1] <= carList.count do (
-				carList[p[1]][4] = col
-				paintRig carList[p[1]][6] col
-				fillTree()
+			for c in chosenCars() do (
+				carList[c][4] = col
+				paintRig carList[c][6] col
 			)
+			fillTree()
 		)
 		-- A new Matte ID goes on the car's objects and rig, and the tool's MultiMatte elements follow if there are any.
 		on spMatte changed v do (
-			local p = chosen(), mattes
-			if p != undefined and p[1] <= carList.count do (
-				setMatteID p[1] v
+			local cs = chosenCars(), mattes
+			if cs.count > 0 do (
+				for c in cs do setMatteID c v
 				-- A call's result is put in a variable before reading .count: MaxScript cannot parse f().count.
 				if isVray() do (
 					mattes = ourMattes()
@@ -3033,13 +3097,13 @@ ca.metre = units.decodeValue "1m"
 			)
 		)
 		on btnBuild pressed do (
-			local p = chosen()
-			if p == undefined then messageBox (if carList.count == 0 then "Press Auto detect cars first." else "Select a car (or any of its parts) in the list.") title:"Car Rig"
+			local cs = chosenCars()
+			if cs.count == 0 then messageBox (if carList.count == 0 then "Press Auto detect cars first." else "Select a car (or any of its parts) in the list.") title:"Car Rig"
 			else (
 				builtNow = #()
-				buildCar p[1]
+				for c in cs do buildCar c
 				fillTree()
-				if builtNow.count > 0 then select builtNow else messageBox (carList[p[1]][2] + "\n\nLog: " + logPath) title:"Car Rig"
+				if builtNow.count > 0 then select builtNow else messageBox (listText (for c in cs collect carList[c][2]) + "\n\nLog: " + logPath) title:"Car Rig"
 			)
 		)
 		on btnBuildAll pressed do (
@@ -3349,6 +3413,50 @@ ca.metre = units.decodeValue "1m"
 		)
 		on btnSpread pressed do spreadCars cbSpreadBuilt.checked cbSpreadGap.checked
 
+		-- Proxies: Display as Box on every car part of every car in the list (rigged cars included).
+		fn setProxies state = (
+			local n = 0
+			for c = 1 to carList.count do for o in carParts c do (o.boxmode = state; n += 1)
+			logLine ("Proxies " + (if state then "on" else "off") + ": " + n as string + " car parts")
+			n
+		)
+		-- Fast preview: each rig keeps its own Collision detail in MaxCarRig_fullSteps (0 = none kept) and gets 4.
+		fn setFastPreview state = (
+			local ca, keep, n = 0
+			for r in shapes where getUserProp r "MaxCarRig" == true and (ca = rigParams r) != undefined do (
+				keep = getUserProp r "MaxCarRig_fullSteps"
+				if state then (
+					if keep == undefined or keep == 0 do (
+						setUserProp r "MaxCarRig_fullSteps" ca.tyreSteps
+						ca.tyreSteps = amin ca.tyreSteps 4
+					)
+				) else if keep != undefined and keep != 0 do (
+					ca.tyreSteps = keep
+					setUserProp r "MaxCarRig_fullSteps" 0
+				)
+				n += 1
+			)
+			logLine ("Fast preview " + (if state then "on" else "off") + ": " + n as string + " rigs")
+			n
+		)
+		-- The two boxes show what the scene holds (read with the rigs on open).
+		fn showSpeedState = (
+			local anyFast = false, k
+			cbProxy.checked = (for c = 1 to carList.count where (for o in carParts c where o.boxmode collect o).count > 0 collect c).count > 0
+			for r in shapes where getUserProp r "MaxCarRig" == true do (
+				k = getUserProp r "MaxCarRig_fullSteps"
+				if k != undefined and k != 0 do anyFast = true
+			)
+			cbFast.checked = anyFast
+		)
+		on cbProxy changed st do (
+			if carList.count == 0 do messageBox "No cars in the list yet. Press Auto detect cars, or open a scene with rigs." title:"Car Rig"
+			setProxies st
+		)
+		on cbFast changed st do (
+			if setFastPreview st == 0 do messageBox "No rigs in the scene yet. Fast preview works on built rigs." title:"Car Rig"
+		)
+
 		-- Rigs built before 0.26 could use another rigged car as ground, which loops ("Call stack overflow" from
 		-- every Script Controller). Runs when the tool opens: such rigs are rebuilt (as Refresh does, settings and
 		-- keys kept) without that ground and with the 0.26 scripts.
@@ -3533,6 +3641,7 @@ ca.metre = units.decodeValue "1m"
 		MaxCarRig_UI.repairLoops()
 		-- Rigs already in the scene are listed with their colours and IDs.
 		MaxCarRig_UI.syncScene()
+		MaxCarRig_UI.showSpeedState()
 		MaxCarRig_UI.watchScene()
 	)
 )
