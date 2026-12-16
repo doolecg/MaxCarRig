@@ -21,7 +21,7 @@ category:"V1_Scripts"
 toolTip:"V1 - Simple Car Rig"
 buttonText:"SCR"
 (
-	global MaxCarRig_Brand, MaxCarRig_UI, MaxCarRig_Change, MaxCarRig_Matte, MaxCarRig_Bake, MaxCarRig_Test, MaxCarRig_About, MaxCarRig_Floater
+	global MaxCarRig_Brand, MaxCarRig_UI, MaxCarRig_Change, MaxCarRig_Matte, MaxCarRig_Bake, MaxCarRig_Test, MaxCarRig_About, MaxCarRig_Floater, MaxCarRig_Main
 
 	-- The V1 strip: its own rollout with no title bar, first in the floater, so it stays at the top whichever
 	-- panels are open or folded. Drawn in Max's own UI colours so it reads in any theme. V1's typeface
@@ -942,7 +942,7 @@ buttonText:"SCR"
 				bodyFollow type:#float ui:spFollow default:1.0
 				bodyLag type:#float ui:spLag default:3.0
 				-- Viewport proxy on (car shape) or off (car mesh); switched from the display panel by the tool.
-				proxyOn type:#boolean default:true
+				proxyOn type:#boolean default:false
 			)
 			parameters pChange rollout:rDisplay
 			(
@@ -1814,7 +1814,7 @@ ca.metre = units.decodeValue "1m"
 			button btnAuto "Auto detect cars" width:240 height:32 across:2 \
 				tooltip:"Finds every car not rigged yet by name. Several cars: give each car's parts one prefix (RED_BODY, RED_FRONT_LEFT, RED_CAR_PATH) or one number (BODY_2, FRONT_LEFT_2, CAR_PATH_2)."
 			button btnCar "Add selection as a car" width:240 height:32
-			dotNetControl tv "System.Windows.Forms.TreeView" width:488 height:250 offset:[0,4]
+			dotNetControl tv "System.Windows.Forms.TreeView" width:488 height:132 offset:[0,4]
 			pickbutton pbSlot "Pick from scene" width:158 height:26 across:3 offset:[0,4] tooltip:"Select a part in the list, then pick its object in the viewport."
 			button btnClearSlot "Clear part" width:158 height:26 offset:[0,4]
 			button btnDelCar "Remove car" width:158 height:26 offset:[0,4] \
@@ -1896,7 +1896,7 @@ ca.metre = units.decodeValue "1m"
 		-- Fast preview drops every rig's Collision detail to 4 rays per tyre. Untick Fast preview for final renders.
 		group "Viewport (all rigs)"
 		(
-			checkbox cbProxy "Show proxies (renders use the real car)" checked:true across:2 \
+			checkbox cbProxy "Show proxies (renders use the real car)" checked:false across:2 \
 				tooltip:"Every rig shows a simple car shape with cylinder wheels instead of the real car. Each rig can choose for itself on its Car Rig modifier (display panel)."
 			checkbox cbFast "Fast preview (low tyre detail)" \
 				tooltip:"Sets every rig's Collision detail to 4 for quicker playback and keeps the old value. Untick before rendering or baking."
@@ -2756,9 +2756,9 @@ ca.metre = units.decodeValue "1m"
 						if grounds.count == 0 do logLine "  no ground: the car rides on the spline until ground is added"
 						root = buildRig carNodes pathShape grounds bottomNode fwdUse mode spRay.value \
 							wheels (ddCentre.selection == 1) spAhead.value spSteer.value spBank.value
-						-- The viewport proxy goes on with the rig; the real car shows again for renders.
+						-- New rigs show the car mesh; with Show proxies ticked the proxy goes on (renders always use the car).
 						-- A proxy problem must never cost the build (fix4/5 left half-built rigs when it failed here).
-						try (setRigProxy root true) catch (logLine ("  proxy failed: " + getCurrentException()))
+						try (setRigProxy root cbProxy.checked) catch (logLine ("  proxy failed: " + getCurrentException()))
 						if cbRigLayer.checked do moveToRigLayer root
 						saveBuildInfo root carNodes pathShape grounds bottomNode fwdUse mode wheels (ddCentre.selection == 1) cbRigLayer.checked
 						watchRigs()
@@ -3684,7 +3684,7 @@ ca.metre = units.decodeValue "1m"
 							logLine ("  Progress keys made linear so the car never rolls back: " + newRoot.name)
 							if MaxCarRig_rigCAs != undefined do for e2 in MaxCarRig_rigCAs where e2[1] == newCa do e2[2] = undefined
 						)
-						try (setRigProxy newRoot (try (newCa.proxyOn) catch (true))) catch (logLine ("  proxy failed: " + getCurrentException()))
+						try (setRigProxy newRoot (try (newCa.proxyOn) catch (false))) catch (logLine ("  proxy failed: " + getCurrentException()))
 						if useLayer do moveToRigLayer newRoot
 						saveBuildInfo newRoot cars path grounds bottom fwdIndex mode wheels usePivot useLayer
 						for e in cams where isValidNode e[1] do addCamera newRoot e[1] e[2] tgtTm:e[3]
@@ -4822,19 +4822,47 @@ ca.metre = units.decodeValue "1m"
 
 	-- One floater: Several cars and the one-car setup open at the top; the other panels fold away (click a
 	-- panel's title to open or close it).
+	-- Wide screens get two columns side by side, so there is less scrolling: Cars on the left, the other panels
+	-- on the right. Each column scrolls on its own and both follow the window's height.
+	rollout MaxCarRig_Main "V1 Simple Car Rig" width:1150 height:800
+	(
+		subRollout srLeft "" pos:[4, 4] width:568 height:792
+		subRollout srRight "" pos:[578, 4] width:568 height:792
+		on MaxCarRig_Main resized sz do (
+			srLeft.height = sz.y - 8
+			srRight.height = sz.y - 8
+		)
+	)
+
 	on execute do (
+		local h = amin 1100 (sysInfo.desktopSize.y - 120)
 		try (destroyDialog MaxCarRig_UI) catch ()
+		try (destroyDialog MaxCarRig_Main) catch ()
 		try (closeRolloutFloater MaxCarRig_Floater) catch ()
-		MaxCarRig_Floater = newRolloutFloater "V1 Simple Car Rig 0.27.0" 572 (amin 1100 (sysInfo.desktopSize.y - 120))
-		-- border:false drops the title bar, so the strip cannot be folded away.
-		addRollout MaxCarRig_Brand MaxCarRig_Floater border:false
-		addRollout MaxCarRig_UI MaxCarRig_Floater
+		if sysInfo.desktopSize.x >= 1300 then (
+			createDialog MaxCarRig_Main 1150 h style:#(#style_titlebar, #style_border, #style_sysmenu, #style_minimizebox, #style_resizing)
+			MaxCarRig_Main.srLeft.height = h - 8
+			MaxCarRig_Main.srRight.height = h - 8
+			-- border:false drops the title bar, so the strip cannot be folded away (older Max: with a title bar).
+			try (AddSubRollout MaxCarRig_Main.srLeft MaxCarRig_Brand border:false) catch (AddSubRollout MaxCarRig_Main.srLeft MaxCarRig_Brand)
+			AddSubRollout MaxCarRig_Main.srLeft MaxCarRig_UI
+			AddSubRollout MaxCarRig_Main.srRight MaxCarRig_Change
+			AddSubRollout MaxCarRig_Main.srRight MaxCarRig_Matte rolledUp:true
+			AddSubRollout MaxCarRig_Main.srRight MaxCarRig_Bake rolledUp:true
+			AddSubRollout MaxCarRig_Main.srRight MaxCarRig_Test rolledUp:true
+			AddSubRollout MaxCarRig_Main.srRight MaxCarRig_About rolledUp:true
+			MaxCarRig_Main.title = "V1 Simple Car Rig " + MaxCarRig_UI.toolVersion
+		) else (
+			MaxCarRig_Floater = newRolloutFloater "V1 Simple Car Rig 0.27.0" 572 h
+			addRollout MaxCarRig_Brand MaxCarRig_Floater border:false
+			addRollout MaxCarRig_UI MaxCarRig_Floater
+			addRollout MaxCarRig_Change MaxCarRig_Floater rolledUp:true
+			addRollout MaxCarRig_Matte MaxCarRig_Floater rolledUp:true
+			addRollout MaxCarRig_Bake MaxCarRig_Floater rolledUp:true
+			addRollout MaxCarRig_Test MaxCarRig_Floater rolledUp:true
+			addRollout MaxCarRig_About MaxCarRig_Floater rolledUp:true
+		)
 		MaxCarRig_Brand.lblBrand.Text = "VISUALISATION ONE   |   Simple Car Rig   v" + MaxCarRig_UI.toolVersion
-		addRollout MaxCarRig_Change MaxCarRig_Floater rolledUp:true
-		addRollout MaxCarRig_Matte MaxCarRig_Floater rolledUp:true
-		addRollout MaxCarRig_Bake MaxCarRig_Floater rolledUp:true
-		addRollout MaxCarRig_Test MaxCarRig_Floater rolledUp:true
-		addRollout MaxCarRig_About MaxCarRig_Floater rolledUp:true
 		global MaxCarRig_changeLater
 		MaxCarRig_changeLater = MaxCarRig_UI.queueChange
 		global MaxCarRig_setProxy

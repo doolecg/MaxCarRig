@@ -14,6 +14,8 @@
 - Matte ID in the Cars panel changes one car's ID afterwards; the MultiMatte elements follow.
 
 ## Changed
+- New rigs show the car mesh in viewports; proxies are off by default (tick Show proxies or pick Proxy on the rig for faster playback).
+- Wide screens (1300 px and up): the tool opens in two columns, Cars on the left and Edit rig, Render masks, Bake, Testing and About on the right, each scrolling on its own. The Cars list is shorter (about 7 rows).
 - Fixed: Progress could dip between keys (smooth tangents overshoot), so the car rolled back for a few frames. Every Progress key the tool writes is linear, Refresh makes old keys linear and drops any that go backwards, and Set run from speed keeps only the first and last key. The self-test checks every frame of every rig.
 - Auto detect cars keeps built cars in the list instead of clearing it.
 - Cars panel tidied: a Selected cars box (colour, Matte ID, speed), Paths and Viewport boxes.
