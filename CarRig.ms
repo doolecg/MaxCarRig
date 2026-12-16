@@ -898,6 +898,7 @@ buttonText:"SCR"
 				realistic type:#boolean ui:cbRealistic default:true
 				bodyFollow type:#float ui:spFollow default:1.0
 				bodyLag type:#float ui:spLag default:3.0
+				proxyOn type:#boolean ui:cbProxyOn default:true
 			)
 			parameters pChange rollout:rChange
 			(
@@ -1219,6 +1220,15 @@ buttonText:"SCR"
 				checkbox cbRealistic "Realistic motion"
 				spinner spFollow "Follow" range:[0, 1, 1] fieldwidth:64
 				spinner spLag "Lag frames" range:[0, 12, 3] fieldwidth:64
+				-- Viewport proxy: a simple car shape and cylinder wheels stand in for the car in the viewports, so
+				-- heavy car models stop slowing playback. Renders use the real car. The tool does the switching.
+				checkbox cbProxyOn "Viewport proxy (car shape)"
+				on cbProxyOn changed st do
+				(
+					global MaxCarRig_setProxy
+					if MaxCarRig_setProxy != undefined then MaxCarRig_setProxy this st
+					else messageBox "Open the Car Rig tool once (the SCR button), then switch the proxy." title:"Car Rig"
+				)
 			)
 
 			-- Cameras that ride with the car. Add camera makes one behind and above the car; move and turn it
@@ -1677,6 +1687,100 @@ ca.metre = units.decodeValue "1m"
 			root
 		)
 
+		-- Viewport proxy: a simple car shape (a lower body and a cabin, sized from the car body's own box) and a
+		-- 12-sided cylinder for each tyre (from the tyre outlines), drawn in the car's colour. They ride with the
+		-- rig (body on the bank helper, wheels on the suspension) and never render. While the proxy is on, the real
+		-- car parts are hidden in the viewports and shown again for renders by two callbacks saved in the scene.
+		fn makeProxy root = (
+			local all, old, bank, frame, parts, bb, lo, hi, L, W, H, cy, lower, cabin, w, c, made = #()
+			all = withDescendants #(root)
+			old = for n in all where getUserProp n "MaxCarRig_proxy" == true collect n
+			if old.count > 0 do delete old
+			all = withDescendants #(root)
+			bank = (for n in all where getUserProp n "MaxCarRig_helper" == true and matchPattern n.name pattern:"*_CarRig_Bank*" collect n)[1]
+			frame = if bank != undefined then bank else root
+			parts = for n in withDescendants #(frame) where n != frame and superClassOf n == GeometryClass and getUserProp n "MaxCarRig_helper" != true collect n
+			for n in parts do (
+				bb = nodeGetBoundingBox n frame.transform
+				if lo == undefined then (lo = bb[1]; hi = bb[2])
+				else (
+					lo = [amin lo.x bb[1].x, amin lo.y bb[1].y, amin lo.z bb[1].z]
+					hi = [amax hi.x bb[2].x, amax hi.y bb[2].y, amax hi.z bb[2].z]
+				)
+			)
+			if lo != undefined do (
+				L = hi.x - lo.x
+				W = hi.y - lo.y
+				H = hi.z - lo.z
+				cy = (lo.y + hi.y) / 2.0
+				-- The frame's X axis is the car's front: the cabin sits a little back from the middle.
+				lower = Box width:L length:(W * 0.96) height:(H * 0.5)
+				lower.transform = (transMatrix [(lo.x + hi.x) / 2.0, cy, lo.z + H * 0.05]) * frame.transform
+				cabin = Box width:(L * 0.42) length:(W * 0.82) height:(H * 0.45)
+				cabin.transform = (transMatrix [lo.x + L * 0.47, cy, lo.z + H * 0.55]) * frame.transform
+				convertToMesh lower
+				attach lower cabin
+				lower.name = uniqueName (root.name + "_Proxy")
+				lower.parent = frame
+				append made lower
+			)
+			for cyl in all where classOf cyl == CylGizmo and isValidNode cyl.parent do (
+				w = Cylinder radius:cyl.radius height:cyl.height sides:12 heightsegs:1 capsegs:1 smooth:true
+				w.transform = cyl.transform
+				c = (cyl.min + cyl.max) / 2.0
+				w.pos += c - (w.min + w.max) / 2.0
+				w.name = uniqueName (root.name + "_ProxyWheel")
+				w.parent = cyl.parent
+				append made w
+			)
+			for n in made do (
+				n.renderable = false
+				n.wirecolor = root.wirecolor
+				setUserProp n "MaxCarRig_helper" true
+				setUserProp n "MaxCarRig_proxy" true
+			)
+			if made.count > 0 do try (root.layer.addNode made) catch (for n in made do root.layer.addNode n)
+			made
+		)
+		-- Shows the real car again for renders: saved in the scene, so it works on any PC and render node.
+		fn installRenderSwap = (
+			callbacks.removeScripts id:#MaxCarRigProxy
+			callbacks.addScript #preRender "for o in objects where getUserProp o \"MaxCarRig_proxyHid\" == true do o.isHidden = false" id:#MaxCarRigProxy persistent:true
+			callbacks.addScript #postRender "for o in objects where getUserProp o \"MaxCarRig_proxyHid\" == true do o.isHidden = true" id:#MaxCarRigProxy persistent:true
+		)
+		-- Turns one rig's proxy on or off (made first if the rig has none). Returns how many proxy objects it has.
+		fn setRigProxy root state = (
+			local all, prox, parts, ca
+			if not isValidNode root do return 0
+			all = withDescendants #(root)
+			prox = for n in all where getUserProp n "MaxCarRig_proxy" == true collect n
+			if state and prox.count == 0 do prox = makeProxy root
+			if prox.count == 0 do state = false
+			parts = for n in withDescendants #(root) where superClassOf n == GeometryClass and getUserProp n "MaxCarRig_helper" != true collect n
+			for n in prox do n.isHidden = not state
+			for n in parts do (
+				n.boxmode = false
+				if state then (
+					if not n.isHidden do (
+						n.isHidden = true
+						setUserProp n "MaxCarRig_proxyHid" true
+					)
+				) else if getUserProp n "MaxCarRig_proxyHid" == true do (
+					n.isHidden = false
+					setUserProp n "MaxCarRig_proxyHid" false
+				)
+			)
+			ca = rigParams root
+			if ca != undefined do try (ca.proxyOn = state) catch ()
+			if state do installRenderSwap()
+			prox.count
+		)
+		-- The Car Rig modifier's Viewport proxy box calls this with its own settings.
+		fn proxyFromCA ca state = (
+			local r = (for o in shapes where getUserProp o "MaxCarRig" == true and rigParams o == ca collect o)[1]
+			if r != undefined do undo "Car rig proxy" on (setRigProxy r state)
+		)
+
 		-- Puts the rig, its helpers, the aim and every car part on one layer named after the rig, and
 		-- remembers each node's old layer so Remove can put it back.
 		fn moveToRigLayer root = (
@@ -1705,6 +1809,11 @@ ca.metre = units.decodeValue "1m"
 					lay = LayerManager.getLayerFromName (oldLayer as string)
 					if lay != undefined do lay.addNode n
 				)
+			)
+			-- Parts hidden behind the viewport proxy show again.
+			for n in all where getUserProp n "MaxCarRig_proxyHid" == true do (
+				n.isHidden = false
+				setUserProp n "MaxCarRig_proxyHid" false
 			)
 			for n in all where getUserProp n "MaxCarRig_oldParent" != undefined and getUserProp n "MaxCarRig_helper" != true do (
 				h = getUserProp n "MaxCarRig_oldParent"
@@ -1770,10 +1879,10 @@ ca.metre = units.decodeValue "1m"
 		-- cars are shuffled and dealt out in turn, so each path gets a random, even share.
 		group "Paths"
 		(
-			button btnPaths "Use selected splines" width:158 height:26 across:3 \
-				tooltip:"Select one or more splines in the viewport, then press this."
-			button btnSpread "Put cars on paths" width:158 height:26 \
-				tooltip:"One path: every car drives it. Several: cars are spread over them at random, evenly."
+			button btnPaths "Put cars on selected splines" width:158 height:26 across:3 \
+				tooltip:"Select one or more splines in the viewport, then press this. One path: every car drives it. Several: cars are spread over them at random, evenly."
+			button btnSpread "Shuffle cars again" width:158 height:26 \
+				tooltip:"Deals the cars out over the picked paths again, in a new random order."
 			checkbox cbSpreadBuilt "Built rigs too" checked:true offset:[8,5] \
 				tooltip:"Also moves cars that are already rigged to their new path (each rig is rebuilt, settings and keys kept)."
 			checkbox cbSpreadGap "With random start points" checked:true align:#left across:2 offset:[0,4] \
@@ -1787,8 +1896,8 @@ ca.metre = units.decodeValue "1m"
 		-- drops to 4 rays per tyre, the main per-frame cost of the ground scripts; untick it before the final render.
 		group "Playback speed (all cars)"
 		(
-			checkbox cbProxy "Cars as boxes in viewports (renders full)" across:2 \
-				tooltip:"Draws every car part as a box in the viewports, so heavy car models stop slowing playback. Renders are not affected."
+			checkbox cbProxy "Car-shaped proxies (renders real car)" checked:true across:2 \
+				tooltip:"Every rig shows a simple car shape with cylinder wheels in the viewports instead of the real car. Renders use the real car. Each rig can switch its own on the Car Rig modifier (body panel)."
 			checkbox cbFast "Fast preview (low tyre detail)" \
 				tooltip:"Sets every rig's Collision detail to 4 for quicker playback and keeps the old value. Untick before rendering or baking."
 		)
@@ -2229,6 +2338,8 @@ ca.metre = units.decodeValue "1m"
 						if copies[i].parent != undefined and findItem copies copies[i].parent == 0 do copies[i].parent = undefined
 						copies[i].transform.controller = prs()
 						setUserProp copies[i] "MaxCarRig_baked" true
+						-- A copy of a part hidden behind a proxy shows like any other object.
+						if getUserProp copies[i] "MaxCarRig_proxyHid" == true do (copies[i].isHidden = false; setUserProp copies[i] "MaxCarRig_proxyHid" false)
 						lay.addNode copies[i]
 					)
 					-- Key parents before children, so each child's key lands relative to an already-keyed parent.
@@ -2307,6 +2418,8 @@ ca.metre = units.decodeValue "1m"
 									copies[i].name = uniqueName (srcs[i].name + "_baked")
 									if copies[i].parent != undefined and findItem copies copies[i].parent == 0 do copies[i].parent = undefined
 									setUserProp copies[i] "MaxCarRig_baked" true
+									-- A copy of a part hidden behind a proxy shows like any other object.
+									if getUserProp copies[i] "MaxCarRig_proxyHid" == true do (copies[i].isHidden = false; setUserProp copies[i] "MaxCarRig_proxyHid" false)
 									lay.addNode copies[i]
 								)
 								-- cloneNodes may return them in another order: match each copy's samples to its source.
@@ -2563,6 +2676,8 @@ ca.metre = units.decodeValue "1m"
 						if grounds.count == 0 do logLine "  no ground: the car rides on the spline until ground is added"
 						root = buildRig carNodes pathShape grounds bottomNode fwdUse mode spRay.value \
 							wheels (ddCentre.selection == 1) spAhead.value spSteer.value spBank.value
+						-- The viewport proxy goes on with the rig; the real car shows again for renders.
+						setRigProxy root true
 						if cbRigLayer.checked do moveToRigLayer root
 						saveBuildInfo root carNodes pathShape grounds bottomNode fwdUse mode wheels (ddCentre.selection == 1) cbRigLayer.checked
 						watchRigs()
@@ -2963,7 +3078,7 @@ ca.metre = units.decodeValue "1m"
 		)
 		-- Builds one car from its list entry; the result shows on the car's line.
 		fn buildCar c = (
-			local sl = carList[c][1], r, wasMode
+			local sl = carList[c][1], r, wasMode, fca
 			if isBuilt c or not isValidNode sl[1] do return undefined
 			resetCar()
 			carNodes = if carList[c][3].count > 0 then (for n in carList[c][3] where isValidNode n collect n) else withDescendants #(sl[1])
@@ -2988,7 +3103,15 @@ ca.metre = units.decodeValue "1m"
 				carList[c][6] = r[1]
 				paintRig r[1] carList[c][4]
 				if carList[c].count >= 7 and carList[c][7] != undefined do setStartGap r[1] carList[c][7]
-				if cbProxy.checked do for o in carParts c do o.boxmode = true
+				if not cbProxy.checked do setRigProxy r[1] false
+				-- Fast preview ticked before any rig existed (the log showed it on with 0 rigs): new rigs follow it.
+				if cbFast.checked do (
+					fca = rigParams r[1]
+					if fca != undefined and (getUserProp r[1] "MaxCarRig_fullSteps" == undefined or getUserProp r[1] "MaxCarRig_fullSteps" == 0) do (
+						setUserProp r[1] "MaxCarRig_fullSteps" fca.tyreSteps
+						fca.tyreSteps = amin fca.tyreSteps 4
+					)
+				)
 				if carSpeed c != undefined do setRigSpeed r[1] (carSpeed c)[1] (carSpeed c)[2]
 				if carList[c][5] > 0 do setMatteID c carList[c][5]
 			)
@@ -3252,7 +3375,7 @@ ca.metre = units.decodeValue "1m"
 			else (
 				-- Keep every modifier setting: animated ones as a copy of their controller (keys included).
 				ca = rigParams root
-				keep = #(#progress, #lookAhead, #steerMax, #bank, #rayUp, #spin, #suspension, #travel, #diveSquat, #bankTime, #pitchTime, #startTime, #bodyFollow, #bodyLag, #reverse, #realistic, #maxBank, #maxPitch, #cornerSlow, #cornerSpeed, #cornerRadius, #brakeG, #easeOn, #easeStart, #easeStop, #speedSet, #speedUnit, #carType, #suspType, #lookType, #speedLocked, #kerbSlow, #tyreSteps, #liftSmooth, #pathSmooth, #camStab, #camLevel, #camType, #offSide, #offFwd, #offZ)
+				keep = #(#progress, #lookAhead, #steerMax, #bank, #rayUp, #spin, #suspension, #travel, #diveSquat, #bankTime, #pitchTime, #startTime, #bodyFollow, #bodyLag, #reverse, #realistic, #maxBank, #maxPitch, #cornerSlow, #cornerSpeed, #cornerRadius, #brakeG, #easeOn, #easeStart, #easeStop, #speedSet, #speedUnit, #carType, #suspType, #lookType, #speedLocked, #kerbSlow, #tyreSteps, #liftSmooth, #pathSmooth, #camStab, #camLevel, #camType, #offSide, #offFwd, #offZ, #proxyOn)
 				saved = #()
 				for n in keep do (
 					c = try (getPropertyController ca (n as string)) catch (undefined)
@@ -3305,6 +3428,7 @@ ca.metre = units.decodeValue "1m"
 						)
 						if path != oldPath and isValidNode oldPath and newCa.speedLocked and curveLength oldPath 1 > 0.0 do
 							stretchProgress newCa ((curveLength path 1) / (curveLength oldPath 1))
+						setRigProxy newRoot (try (newCa.proxyOn) catch (true))
 						if useLayer do moveToRigLayer newRoot
 						saveBuildInfo newRoot cars path grounds bottom fwdIndex mode wheels usePivot useLayer
 						for e in cams where isValidNode e[1] do addCamera newRoot e[1] e[2] tgtTm:e[3]
@@ -3466,7 +3590,7 @@ ca.metre = units.decodeValue "1m"
 		fn spreadCars withBuilt withStarts = (
 			local todo, k, t, sp, c, cur, moved = 0, rebuilt = 0, tally, r = undefined
 			showPaths()
-			if pathList.count == 0 then messageBox "Select one or more splines in the viewport and press Use selected splines first." title:"Car Rig"
+			if pathList.count == 0 then messageBox "Select one or more splines in the viewport and press Put cars on selected splines first." title:"Car Rig"
 			else (
 				todo = for i = 1 to carList.count where isValidNode carList[i][1][1] and (if isValidNode carList[i][6] then withBuilt else not isBuilt i) collect i
 				for i = todo.count to 2 by -1 do (
@@ -3524,15 +3648,18 @@ ca.metre = units.decodeValue "1m"
 				pathList = picked
 				showPaths()
 				logLine ("Paths: " + names pathList)
+				-- Picking the paths also puts the cars on them: the log showed paths picked and never used.
+				spreadCars cbSpreadBuilt.checked cbSpreadGap.checked
 			)
 		)
 		on btnSpread pressed do spreadCars cbSpreadBuilt.checked cbSpreadGap.checked
 
-		-- Proxies: Display as Box on every car part of every car in the list (rigged cars included).
+		-- Proxies for every rig in the scene (and no more Display as Box left from earlier builds).
 		fn setProxies state = (
 			local n = 0
-			for c = 1 to carList.count do for o in carParts c do (o.boxmode = state; n += 1)
-			logLine ("Proxies " + (if state then "on" else "off") + ": " + n as string + " car parts")
+			for c = 1 to carList.count do for o in carParts c do o.boxmode = false
+			for r in shapes where getUserProp r "MaxCarRig" == true do (setRigProxy r state; n += 1)
+			logLine ("Proxies " + (if state then "on" else "off") + ": " + n as string + " rigs")
 			n
 		)
 		-- Fast preview: each rig keeps its own Collision detail in MaxCarRig_fullSteps (0 = none kept) and gets 4.
@@ -3557,17 +3684,15 @@ ca.metre = units.decodeValue "1m"
 		-- The two boxes show what the scene holds (read with the rigs on open).
 		fn showSpeedState = (
 			local anyFast = false, k
-			cbProxy.checked = (for c = 1 to carList.count where (for o in carParts c where o.boxmode collect o).count > 0 collect c).count > 0
+			cbProxy.checked = (for o in geometry where getUserProp o "MaxCarRig_proxy" == true and not o.isHidden collect o).count > 0 or \
+				(for r in shapes where getUserProp r "MaxCarRig" == true collect r).count == 0
 			for r in shapes where getUserProp r "MaxCarRig" == true do (
 				k = getUserProp r "MaxCarRig_fullSteps"
 				if k != undefined and k != 0 do anyFast = true
 			)
 			cbFast.checked = anyFast
 		)
-		on cbProxy changed st do (
-			if carList.count == 0 do messageBox "No cars in the list yet. Press Auto detect cars, or open a scene with rigs." title:"Car Rig"
-			setProxies st
-		)
+		on cbProxy changed st do undo "Car rig proxies" on (setProxies st)
 		on cbFast changed st do (
 			if setFastPreview st == 0 do messageBox "No rigs in the scene yet. Fast preview works on built rigs." title:"Car Rig"
 		)
@@ -3753,6 +3878,8 @@ ca.metre = units.decodeValue "1m"
 		addRollout MaxCarRig_About MaxCarRig_Floater rolledUp:true
 		global MaxCarRig_changeLater
 		MaxCarRig_changeLater = MaxCarRig_UI.queueChange
+		global MaxCarRig_setProxy
+		MaxCarRig_setProxy = MaxCarRig_UI.proxyFromCA
 		MaxCarRig_UI.repairLoops()
 		-- Rigs already in the scene are listed with their colours and IDs.
 		MaxCarRig_UI.syncScene()

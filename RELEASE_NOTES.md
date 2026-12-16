@@ -7,7 +7,7 @@
 - Random IDs in Render masks: each car gets a random ID in a range (all different while the range allows).
 - Paths: pick one spline or several and Put cars on paths. One path: every car drives it. Several: cars are spread over them at random, evenly. Built rigs too moves rigged cars (rebuilt, settings and keys kept). Random start points puts each car at a random point in the first 70% of its path, never on top of another car (the Forward offset).
 - Pick several cars in the list (Ctrl+click, Shift+click): Remove car, Build selected car, Rig colour and Matte ID act on all of them, and their rigs are selected for Edit rig.
-- Playback speed: Cars as boxes in viewports (box proxies, renders full) and Fast preview (Collision detail 4 on every rig, old value kept).
+- Playback speed: car-shaped viewport proxies (body and cylinder wheels, never render; the real car is hidden in viewports and shown for renders), switchable per rig on the modifier; Fast preview (Collision detail 4 on every rig, old value kept, also applied to rigs built while it is on).
 - Speed before rigging: set km/h or mph for the selected or picked cars; used at build (like Set run from speed), applied at once to built cars.
 - Matte ID in the Cars panel changes one car's ID afterwards; the MultiMatte elements follow.
 
