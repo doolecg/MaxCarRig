@@ -28,9 +28,10 @@ The panel needs 3ds Max 2025 or newer and is built for 3ds Max 2026. On older ve
 - Change a built rig's mode (Simple, Body, Per wheel) from Edit rig.
 - Self-test: run it on a test scene or your own. Your scene is held and put back afterwards.
 - Fixes: tyres sinking into the road, faster ground rays, and several 3ds Max 2026 errors.
+- Self-test: the tyre ground check no longer reports spinning tyres as sunk (it measured a turned bounding box), and its Add selection test runs again.
 
 ## Known issues
-- Per wheel mode, and the BOTTOM height fix for tyres, still need a full check on a production scene with ground. The self-test only covers Per wheel when it builds its own test cars.
+- Per wheel mode still needs a full check on a production scene with ground. The self-test covers it on its own test scene.
 - Opening or fetching a scene restores that scene's own frame rate. If the fps looks wrong after a reload, set it again from the bottom bar. The log now records the frame rate whenever a scene opens.
 - The panel drives the classic window, which stays open off screen. If the panel ever stops responding, close it and press SCR again.
 

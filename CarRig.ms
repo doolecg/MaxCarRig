@@ -4472,7 +4472,7 @@ ca.metre = units.decodeValue "1m"
 		)
 		fn checkRig root samples = (
 			local mode, cars, wheels, grounds, body = undefined, t0, ms, tol, big, worst = 0.0, worstAt = "", tested = 0, sunk = 0, floats = 0
-			local tyre, mn, mx, gz, gap, bmin, bmax, under = 0, wheelSet = #(), msg, bot, lowT
+			local tyre, mn, mx, gz, gap, bmin, bmax, under = 0, wheelSet = #(), msg, bot, lowT, ca, wr, cz
 			mode = getUserProp root "MaxCarRig_inMode"
 			cars = rigNodes root "MaxCarRig_inCars"
 			wheels = rigNodes root "MaxCarRig_inWheels"
@@ -4481,6 +4481,11 @@ ca.metre = units.decodeValue "1m"
 			for cn in cars where body == undefined and findItem wheelSet cn == 0 do body = cn
 			tol = units.decodeValue "3cm"
 			big = units.decodeValue "15cm"
+			-- A spinning tyre's world bounding box is its local box turned with it: at 45 degrees its bottom sits
+			-- r x (sqrt 2 - 1) below the real tyre (137 mm on a 330 mm wheel), which read as sinking. So the tyre
+			-- bottom is its centre (the box centre, which spinning does not move) minus the rig's wheel radius.
+			ca = MaxCarRig_UI.rigParams root
+			wr = if ca != undefined then (try (ca.wheelR) catch (undefined)) else undefined
 			t0 = timeStamp()
 			for st in samples do at time st (
 				root.transform
@@ -4494,8 +4499,9 @@ ca.metre = units.decodeValue "1m"
 					mn = at time st tyre.min
 					mx = at time st tyre.max
 					gz = groundZAt grounds ((mn + mx) / 2)
+					cz = (mn.z + mx.z) / 2
 					if gz != undefined do (
-						gap = mn.z - gz
+						gap = (if wr != undefined then cz - wr else mn.z) - gz
 						tested += 1
 						if gap < -tol do sunk += 1
 						if gap > tol do floats += 1
@@ -4516,7 +4522,8 @@ ca.metre = units.decodeValue "1m"
 				lowT = 1e30
 				for cw in wheels do (
 					mn = at time samples[1] (MaxCarRig_UI.tyreOf cw).min
-					lowT = amin lowT mn.z
+					mx = at time samples[1] (MaxCarRig_UI.tyreOf cw).max
+					lowT = amin lowT (if wr != undefined then (mn.z + mx.z) / 2 - wr else mn.z)
 				)
 				msg += " | BOTTOM is " + units.formatValue ((at time samples[1] bot[1].pos.z) - lowT) + " above the lowest tyre"
 			)
@@ -4665,7 +4672,7 @@ ca.metre = units.decodeValue "1m"
 
 				-- Add selection as a car (the van has no BODY name).
 				if synthetic do try (
-					sel = withDescendants #(made[3])
+					sel = MaxCarRig_UI.withDescendants #(made[3])
 					for o in objects where matchPattern o.name pattern:"Van_*" do append sel o
 					picked = #(made[3], undefined, undefined, undefined, undefined, undefined, undefined)
 					for wi = 1 to 4 do (
