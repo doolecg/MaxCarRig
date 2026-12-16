@@ -1,3 +1,39 @@
+# V1 Simple Car Rig 1.0.0
+
+A new look and a new way to work. The tool now opens as a dockable panel inside 3ds Max, laid out in two columns with every panel in one place. The rigs underneath work exactly as before, so scenes rigged with 0.26 to 0.28 keep working.
+
+## Install
+1. Drag `V1_SimpleCarRig_1.0.0.mzp` onto a 3ds Max viewport.
+2. The panel opens, and the SCR button is added under the V1_Scripts category for toolbars and hotkeys.
+3. In scenes rigged with an older version, select each rig and press Refresh to give it the new scripts.
+
+The panel needs 3ds Max 2025 or newer and is built for 3ds Max 2026. On older versions, or if you Shift+click SCR, the classic MaxScript window opens instead.
+
+## New in 1.0
+- **Dockable panel.** It docks left or right or floats, and remembers where you put it and which sections you folded. It switches to one column when it's narrow.
+- **Cars table.** Each car shows its colour, Matte ID, speed and status. Click a car to see its parts. Drag a part onto another part, or onto another car, to swap them. Double-click a part to select it in the scene. Ctrl+click and Shift+click pick several cars.
+- **Everything in one panel.** Cars, Selected car, Paths, Ground, Options, Build, Edit rig, Render masks, Bake, Testing and About. Short labels, with the full help in tooltips.
+- **Presets.** Save, Load and Delete named presets. A preset holds the build settings, the masks setup, a car speed and the selected rig's settings (suspension, collision detail, easing, bank, corners, camera and display). Loading one applies them to the selected rigs and to every rig you build while it's loaded.
+- **Frame rate.** Set the scene to 24, 25, 30, 50, 60 or a custom fps from the bottom bar. Animation keeps its timing in seconds, so the cars keep their speeds.
+- **Size.** About > Size scales the whole panel from 80% to 125%.
+- **Ground found for you.** If no objects are named CAR SURFACE, Detect now fills the ground list with whatever lies under the paths, so Body and Per wheel builds sit on the road.
+- **Proxies off by default.** New rigs show the real car mesh. The Proxies box is ticked only when the scene already shows proxies.
+
+## Also since 0.27
+- Car colours: each car's rig is drawn in its own colour.
+- Rigs in a scene are listed again when you open it.
+- Render masks: V-Ray MultiMatte with one ID, one per car or random IDs.
+- Paths list: place cars over several paths, random start points and shuffle.
+- Speed in km/h, mph or m/s, with run length in frames. Progress keys are always linear, so cars never roll back.
+- Change a built rig's mode (Simple, Body, Per wheel) from Edit rig.
+- Self-test: run it on a test scene or your own. Your scene is held and put back afterwards.
+- Fixes: tyres sinking into the road, faster ground rays, and several 3ds Max 2026 errors.
+
+## Known issues
+- Per wheel mode, and the BOTTOM height fix for tyres, still need a full check on a production scene with ground. The self-test only covers Per wheel when it builds its own test cars.
+- Opening or fetching a scene restores that scene's own frame rate. If the fps looks wrong after a reload, set it again from the bottom bar. The log now records the frame rate whenever a scene opens.
+- The panel drives the classic window, which stays open off screen. If the panel ever stops responding, close it and press SCR again.
+
 # V1 Simple Car Rig 0.28.0
 
 0.27.0 only went out as test builds (fix1 to fix15). Everything in them is in this release.
