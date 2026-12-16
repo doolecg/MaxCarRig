@@ -140,6 +140,8 @@ For V-Ray. Works on every car in the Cars list.
 
 ### Testing
 
+In the panel, Testing is hidden: click the Visualisation One logo 10 times quickly to show it (10 more hides it). The classic window always shows it.
+
 - Check steering and Speed test: write measurements to the log for fault-finding.
 - Open log: opens `V1_SimpleCarRig.log` from 3ds Max's temp folder.
 - Run self-test: runs every feature with no pop-ups and writes PASS, WARN or FAIL for each to the log, with timings and how far each tyre sits from the ground. Test scene makes its own road, paths and three cars; Current scene works on your open scene. Either way your scene is held first and put back at the end (save it first). Send the log back if anything fails.

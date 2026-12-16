@@ -20,6 +20,7 @@ The panel needs 3ds Max 2025 or newer and is built for 3ds Max 2026. On older ve
 - **Size.** About > Size scales the whole panel from 80% to 125%.
 - **Ground found for you.** If no objects are named CAR SURFACE, Detect fills the ground list with whatever lies under the paths, so Body and Per wheel builds sit on the road.
 - **Proxies off by default.** New rigs show the real car mesh. The Proxies box is ticked only when the scene already shows proxies.
+- **Testing tucked away.** The Testing section is hidden in the panel. Click the Visualisation One logo 10 times quickly to show it.
 
 ## Fixes in 1.0.1
 - Detect no longer gives several cars the same leftover BOTTOM. Remove rig keeps BOTTOM helpers and puts cars back in one spot, so every car found the same old one. Each car now gets its own, the nearest free one.

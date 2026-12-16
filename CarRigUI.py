@@ -8,6 +8,7 @@ import glob
 import json
 import os
 import tempfile
+import time
 
 from pymxs import runtime as rt
 import qtmax
@@ -333,6 +334,14 @@ def label(text, name="muted"):
     return lab
 
 
+class ClickLabel(QtWidgets.QLabel):
+    clicked = QtCore.Signal()
+
+    def mousePressEvent(self, e):
+        self.clicked.emit()
+        super().mousePressEvent(e)
+
+
 def spin(lo, hi, decimals=0, suffix="", tip=""):
     s = QtWidgets.QDoubleSpinBox() if decimals else QtWidgets.QSpinBox()
     if decimals:
@@ -571,7 +580,11 @@ class CarRigPanel(QtWidgets.QWidget):
         self.right.addWidget(self._edit_rig())
         self.right.addWidget(self._masks())
         self.right.addWidget(self._bake())
-        self.right.addWidget(self._testing())
+        # Testing is for checking builds, not everyday use: ten quick clicks on the V1 logo show or hide it.
+        self.sec_testing = self._testing()
+        self.sec_testing.setVisible(False)
+        self.logo_clicks = []
+        self.right.addWidget(self.sec_testing)
         self.right.addWidget(self._about())
         self.right.addStretch(1)
         root.addWidget(self._status_bar())
@@ -593,7 +606,10 @@ class CarRigPanel(QtWidgets.QWidget):
         lay = QtWidgets.QHBoxLayout(w)
         lay.setContentsMargins(px(16), px(8), px(10), px(8))
         lay.setSpacing(px(8))
-        lay.addWidget(label("Visualisation One", "brand"))
+        brand = ClickLabel("Visualisation One")
+        brand.setObjectName("brand")
+        brand.clicked.connect(self.logo_clicked)
+        lay.addWidget(brand)
         lay.addWidget(label("Car Rig"))
         lay.addStretch(1)
         self.lbl_counts = label("")
@@ -1010,6 +1026,13 @@ class CarRigPanel(QtWidgets.QWidget):
         row.addStretch(1)
         sec.lay.addLayout(row)
         return sec
+
+    def logo_clicked(self):
+        now = time.monotonic()
+        self.logo_clicks = [t for t in self.logo_clicks if now - t < 4.0] + [now]
+        if len(self.logo_clicks) >= 10:
+            self.logo_clicks = []
+            self.sec_testing.setVisible(not self.sec_testing.isVisible())
 
     def _testing(self):
         sec = Section("Testing", "testing", self.settings, folded=True)
