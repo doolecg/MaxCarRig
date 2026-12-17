@@ -1251,7 +1251,7 @@ buttonText:"SCR"
 			rollout rTraffic "Car Rig: traffic on this spline"
 			(
 				multiListBox mlbCars "Cars to copy" height:4
-				spinner spCount "Copies" type:#integer range:[1, 500, 10] fieldwidth:56
+				spinner spCount "Copies" type:#integer range:[0, 500, 0] fieldwidth:56
 				spinner spGap "Spacing (m)" range:[1, 10000, 12] fieldwidth:56
 				spinner spJitter "Random gap (m)" range:[0, 10000, 6] fieldwidth:56
 				spinner spStart "Start offset (m)" range:[0, 100000, 10] fieldwidth:56
@@ -1404,7 +1404,7 @@ buttonText:"SCR"
 
 		local toolVersion = "1.1.0"
 		-- The test build within a version, so a log or the About panel says exactly which file is loaded.
-		local toolBuild = "beta4"
+		local toolBuild = "beta5"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (
@@ -3959,6 +3959,7 @@ ca.metre = units.decodeValue "1m"
 				moved += 1
 			)
 			if withStarts do r = randomStarts todo
+			if MaxCarRig_Traffic != undefined and MaxCarRig_Traffic.open do MaxCarRig_Traffic.makeAll withStarts
 			syncScene()
 			if todo.count == 0 then msg = "No cars to place. Built cars are only moved with Built rigs too ticked."
 			else (
@@ -4184,6 +4185,11 @@ ca.metre = units.decodeValue "1m"
 				for ci in cs do msg += carList[ci][2] + "\n"
 				if builtNow.count > 0 then select builtNow else say (msg + "\nLog: " + logPath) title:"Car Rig"
 			)
+			-- Traffic set on the paths is made with the build.
+			if MaxCarRig_Traffic != undefined and MaxCarRig_Traffic.open do (
+				msg = MaxCarRig_Traffic.makeAll false
+				if msg != "" do logLine ("Traffic with Build:" + substituteString msg "\n" " | ")
+			)
 		)
 		fn doRefresh = (
 			local root = (for o in selection where getUserProp o "MaxCarRig" == true collect o)[1], all
@@ -4213,6 +4219,8 @@ ca.metre = units.decodeValue "1m"
 			if cs.count == 0 then say "No cars in the list. Press Detect, or open a scene with rigs." title:"Car Rig"
 			else (
 				undo "Random start points" on (r = randomStarts cs)
+				-- Traffic copies get new places too (a new seed on each path with traffic).
+				if MaxCarRig_Traffic != undefined and MaxCarRig_Traffic.open do MaxCarRig_Traffic.makeAll true
 				syncScene()
 				say (r[1] as string + " car(s) given a random start point. Built rigs move now; the rest when built." + \
 					(if r[2] > 0 then ("\n" + r[2] as string + " car(s) have no spline yet: give them one first (Paths, or their Spline part).") else "") + \
@@ -4286,6 +4294,7 @@ ca.metre = units.decodeValue "1m"
 			for i = 1 to a.count do s += (if i > 1 then "," else "") + (a[i] as integer) as string
 			s + "]"
 		)
+		local trafficLogged = false
 		fn pyState = (
 			global MaxCarRig_editRoot
 			local s, e, sl, miss, spd, rigs = 0, p = chosen(), m = units.decodeValue "1m", nm, col, fr, cnt
@@ -4344,9 +4353,14 @@ ca.metre = units.decodeValue "1m"
 					",\"side\":" + jsNum MaxCarRig_Change.spOffSide.value + ",\"fwd\":" + jsNum MaxCarRig_Change.spOffFwd.value + \
 					",\"z\":" + jsNum MaxCarRig_Change.spOffZ.value + "}"
 			)
-			if MaxCarRig_Traffic != undefined and MaxCarRig_Traffic.open do (
+			-- A Traffic failure must never cost the panel the rest of the state; it goes to the log once.
+			if MaxCarRig_Traffic == undefined or not MaxCarRig_Traffic.open then (
+				if not trafficLogged do (logLine "Traffic panel is not open in the tool, so the panel can't show it."; trafficLogged = true)
+			) else try (
 				MaxCarRig_Traffic.fillTraffic()
 				s += ",\"traffic\":" + MaxCarRig_Traffic.pyTrState()
+			) catch (
+				if not trafficLogged do (logLine ("Traffic state failed: " + getCurrentException()); trafficLogged = true)
 			)
 			if MaxCarRig_Matte != undefined and MaxCarRig_Matte.open do
 				s += ",\"matte\":{\"mode\":" + MaxCarRig_Matte.rbMatte.state as string + ",\"first\":" + MaxCarRig_Matte.spMatteFirst.value as string + \
@@ -4572,7 +4586,7 @@ ca.metre = units.decodeValue "1m"
 			pickbutton pbTrPick "Pick" width:72 offset:[10, 16] filter:isShape tooltip:"Pick any spline in the scene."
 
 			multiListBox mlbTrCars "Cars to copy (pick one or more; each copy is a random one of them)" height:5 width:488
-			spinner spTrCount "Copies" type:#integer range:[1, 500, 10] fieldwidth:50 across:3
+			spinner spTrCount "Copies" type:#integer range:[0, 500, 0] fieldwidth:50 across:3
 			spinner spTrGap "Spacing (m)" range:[1, 10000, 12] fieldwidth:50
 			spinner spTrJitter "Random gap (m)" range:[0, 10000, 6] fieldwidth:50
 			spinner spTrStart "Start offset (m)" range:[0, 100000, 10] fieldwidth:50 across:3
@@ -4644,13 +4658,8 @@ ca.metre = units.decodeValue "1m"
 		fn fillTraffic = (
 			local old = curPath(), sp, k, ticked = #(), sel = #{}, pathNames, carNames
 			for i in (mlbTrCars.selection as array) where i <= trCars.count and isValidNode trCars[i] do append ticked (bodyOf trCars[i])
+			-- One list of splines: the tool's Paths list (Detect fills it; + and Pick add to it).
 			trPaths = for p in MaxCarRig_UI.pathList where isValidNode p collect p
-			-- Splines that already have traffic settings (from an earlier session or the rig's panel) stay on offer.
-			for p in shapes where findItem trPaths p == 0 and getUserProp p "MaxCarRig" != true and MaxCarRig_UI.rawProp p "MaxCarRig_traffic" != undefined do append trPaths p
-			for r in shapes where getUserProp r "MaxCarRig" == true do (
-				sp = (MaxCarRig_UI.nodesFrom (MaxCarRig_UI.rawProp r "MaxCarRig_inPath"))[1]
-				if isValidNode sp and findItem trPaths sp == 0 do append trPaths sp
-			)
 			trCars = sourceRigs()
 			pathNames = for p in trPaths collect p.name
 			carNames = for r in trCars collect r.name
@@ -4839,9 +4848,9 @@ ca.metre = units.decodeValue "1m"
 			fillTraffic()
 			k = findItem trPaths sp
 			if k == 0 do (
-				append trPaths sp
-				ddTrPath.items = for p in trPaths collect p.name
-				k = trPaths.count
+				MaxCarRig_UI.addPaths #(sp)
+				fillTraffic()
+				k = findItem trPaths sp
 			)
 			ddTrPath.selection = k
 			loadSettings sp
@@ -4907,6 +4916,36 @@ ca.metre = units.decodeValue "1m"
 		)
 		fn doTrAdd = useSplines (for o in selection collect o)
 		fn doTrPick o = useSplines #(o)
+		-- Traffic on spline sp from its saved settings, with no message. reseed: a new seed first (Random starts and
+		-- Shuffle give the copies new places too). Returns #(copies made, message), or undefined when sp has no
+		-- traffic set (Copies 0, or no ticked car built).
+		fn makeFor sp reseed = (
+			local srcs = #(), hs, k
+			if not isValidNode sp or MaxCarRig_UI.rawProp sp "MaxCarRig_traffic" == undefined do return undefined
+			fillTraffic()
+			k = findItem trPaths sp
+			if k == 0 do return undefined
+			ddTrPath.selection = k
+			loadSettings sp
+			for i in (mlbTrCars.selection as array) where i <= trCars.count do append srcs trCars[i]
+			if spTrCount.value == 0 or srcs.count == 0 do return undefined
+			if reseed do (
+				spTrSeed.value = random 1 99999
+				saveSettings sp
+			)
+			makeTraffic sp srcs spTrCount.value spTrGap.value spTrJitter.value spTrStart.value spTrSide.value spTrSideRand.value spTrSeed.value rbTrMode.state
+		)
+		-- Every listed path with traffic set: run after Build, Random starts and Shuffle. Returns a line per path.
+		fn makeAll reseed = (
+			local msg = "", res, keep = curPath()
+			for sp in (for p in MaxCarRig_UI.pathList where isValidNode p collect p) do (
+				res = makeFor sp reseed
+				if res != undefined do msg += "\n" + res[2]
+			)
+			fillTraffic()
+			if keep != undefined and findItem trPaths keep != 0 do pyTrPath (findItem trPaths keep)
+			msg
+		)
 		fn pyTrState = (
 			local s, sp = curPath(), sel = mlbTrCars.selection as array
 			s = "{\"paths\":["
@@ -5775,7 +5814,7 @@ ca.metre = units.decodeValue "1m"
 			MaxCarRig_Main.srRight.height = h - 8
 			AddSubRollout MaxCarRig_Main.srLeft MaxCarRig_UI
 			AddSubRollout MaxCarRig_Main.srRight MaxCarRig_Change
-			AddSubRollout MaxCarRig_Main.srRight MaxCarRig_Traffic rolledUp:true
+			try (AddSubRollout MaxCarRig_Main.srRight MaxCarRig_Traffic rolledUp:true) catch (MaxCarRig_UI.logLine ("Traffic panel failed to open: " + getCurrentException()))
 			AddSubRollout MaxCarRig_Main.srRight MaxCarRig_Matte rolledUp:true
 			AddSubRollout MaxCarRig_Main.srRight MaxCarRig_Bake rolledUp:true
 			AddSubRollout MaxCarRig_Main.srRight MaxCarRig_Test rolledUp:true

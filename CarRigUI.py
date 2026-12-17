@@ -741,6 +741,7 @@ class CarRigPanel(QtWidgets.QWidget):
                                  self.remove_path))
         sec.add_tool(icon_button("search", "Find every spline with PATH in its name (PATH1, PATH_2, CAR PATH...).",
                                  lambda: self.act("MaxCarRig_UI.doPathFind()")))
+        sec.add_tool(icon_button("target", "Pick any spline in the scene to add it.", self.pick_traffic_path))
         self.paths = QtWidgets.QTreeWidget()
         self.paths.setColumnCount(3)
         self.paths.setHeaderLabels(["Path", "Length", "Cars"])
@@ -754,6 +755,8 @@ class CarRigPanel(QtWidgets.QWidget):
         self.paths.setColumnWidth(1, 90)
         self.paths.setColumnWidth(2, 150)
         sec.lay.addWidget(self.paths)
+        # The path picked here is the one Traffic (below) shows and changes.
+        self.paths.currentItemChanged.connect(self.path_picked)
         row = QtWidgets.QHBoxLayout()
         row.setSpacing(px(6))
         row.addWidget(button("Place cars", "Puts the cars on the listed paths. One path: every car drives it. Several: "
@@ -986,7 +989,7 @@ class CarRigPanel(QtWidgets.QWidget):
         """Traffic sits in Paths: instanced copies of built cars along one spline (the same settings are on each
         rig's Car Rig modifier, under traffic on this spline)."""
         row = QtWidgets.QHBoxLayout()
-        title = QtWidgets.QLabel("Traffic")
+        self.lbl_tr_title = title = QtWidgets.QLabel("Traffic")
         title.setObjectName("sectionTitle")
         row.addWidget(title)
         row.addStretch(1)
@@ -994,21 +997,10 @@ class CarRigPanel(QtWidgets.QWidget):
         row.addWidget(self.lbl_traffic)
         sec.lay.addSpacing(px(6))
         sec.lay.addLayout(row)
-        hint = label("Instanced copies of built cars along a spline. Tick the cars to use: each copy is a random one "
-                     "of them.")
+        hint = label("Instanced copies of built cars along the path picked above. Tick the cars to use: each copy is a "
+                     "random one of them. Build, Random starts and Shuffle make them too; Copies 0 means none.")
         hint.setWordWrap(True)
         sec.lay.addWidget(hint)
-        row = QtWidgets.QHBoxLayout()
-        row.addWidget(label("Spline"))
-        self.dd_tr_path = QtWidgets.QComboBox()
-        self.dd_tr_path.setToolTip("The spline to fill: every path in the Paths list (Detect finds them), splines with "
-                                   "traffic already, and any you add with + or pick. Its traffic settings are kept on it.")
-        self.dd_tr_path.activated.connect(lambda i: self.act("MaxCarRig_Traffic.pyTrPath %d" % (i + 1)))
-        row.addWidget(self.dd_tr_path, 1)
-        row.addWidget(icon_button("plus", "Add the splines selected in the viewport. They join the Paths list too.",
-                                  lambda: self.act("MaxCarRig_Traffic.doTrAdd()")))
-        row.addWidget(icon_button("target", "Pick any spline in the scene.", self.pick_traffic_path))
-        sec.lay.addLayout(row)
         self.tr_cars = QtWidgets.QListWidget()
         self.tr_cars.setToolTip("Tick the built cars that go on this spline.")
         self.tr_cars.itemChanged.connect(self.tick_traffic)
@@ -1017,8 +1009,8 @@ class CarRigPanel(QtWidgets.QWidget):
         grid.setHorizontalSpacing(px(8))
         grid.setVerticalSpacing(px(4))
         self.sp_tr = {}
-        fields = (("spTrCount", "count", "Copies", 1, 500, 0, "", "Most copies on this spline. Fewer are made if "
-                   "the spline fills up first."),
+        fields = (("spTrCount", "count", "Copies", 0, 500, 0, "", "Most copies on this path (0: no traffic). Fewer "
+                   "are made if the path fills up first."),
                   ("spTrGap", "gap", "Spacing", 1, 10000, 1, "m", "Distance from one car's front to the next car's "
                    "front."),
                   ("spTrJitter", "jitter", "Random gap", 0, 10000, 1, "m", "Up to this much extra space is added to "
@@ -1057,9 +1049,21 @@ class CarRigPanel(QtWidgets.QWidget):
                              lambda: self.act("MaxCarRig_Traffic.doClear()")), 1)
         sec.lay.addLayout(row)
 
+    def tr_body_enabled(self, ok):
+        for w in [self.tr_cars, self.seg_tr_mode] + list(self.sp_tr.values()):
+            w.setEnabled(ok)
+        if not ok:
+            self.lbl_traffic.setText("Traffic didn't start: Testing > Log has the reason")
+
+    def path_picked(self, item, _old):
+        if self._updating or item is None:
+            return
+        self.later("MaxCarRig_Traffic.pyTrPath %d" % (self.paths.indexOfTopLevelItem(item) + 1))
+
     def pick_traffic_path(self):
         self.lbl_status.setText("Pick a spline in a viewport. Right-click or Esc cancels.")
-        self.act("(local o = pickObject filter:MaxCarRig_Traffic.isShape; if isValidNode o do MaxCarRig_Traffic.doTrPick o)")
+        self.act("(local o = pickObject filter:MaxCarRig_UI.shapeFilt; if isValidNode o do (MaxCarRig_UI.addPaths #(o); "
+                 "if MaxCarRig_Traffic.open do MaxCarRig_Traffic.doTrPick o))")
         self.lbl_status.setText("Ready")
 
     def tick_traffic(self, _item):
@@ -1080,12 +1084,13 @@ class CarRigPanel(QtWidgets.QWidget):
 
     def show_traffic(self, tr):
         names = tr["paths"]
-        if [self.dd_tr_path.itemText(i) for i in range(self.dd_tr_path.count())] != names:
-            self.dd_tr_path.blockSignals(True)
-            self.dd_tr_path.clear()
-            self.dd_tr_path.addItems(names)
-            self.dd_tr_path.blockSignals(False)
-        set_combo(self.dd_tr_path, tr["path"] - 1)
+        k = tr["path"]
+        self.lbl_tr_title.setText("Traffic on " + names[k - 1] if 1 <= k <= len(names) else "Traffic")
+        # The Paths list shows the path Traffic is on when nothing is picked there yet.
+        if self.paths.currentItem() is None and 1 <= k <= self.paths.topLevelItemCount():
+            self.paths.blockSignals(True)
+            self.paths.setCurrentItem(self.paths.topLevelItem(k - 1))
+            self.paths.blockSignals(False)
         ticked = set(tr["ticked"])
         self.tr_cars.blockSignals(True)
         if [self.tr_cars.item(i).text() for i in range(self.tr_cars.count())] != tr["cars"]:
@@ -1367,6 +1372,7 @@ class CarRigPanel(QtWidgets.QWidget):
             for key, name in (("offSide", "side"), ("offFwd", "fwd"), ("offZ", "z")):
                 set_spin(self.sp_off[key], edit[name], unit)
         traffic = s.get("traffic")
+        self.tr_body_enabled(traffic is not None)
         if traffic is not None:
             self.show_traffic(traffic)
         matte = s.get("matte")

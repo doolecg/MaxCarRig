@@ -76,14 +76,14 @@ The Paths list shows every path, how long it is and which cars use it.
 
 Traffic fills a spline with copies of cars you've already built. It works like a scatter tool.
 
-1. Build at least one car.
-2. In **Paths**, under Traffic, pick the spline. The list has every path Detect found, plus any spline you add: select splines and press +, or press the target button and click one.
-3. Tick the cars that can go on it. Each copy is a random one of them.
-4. Set the numbers below and press **Make copies**.
+1. In **Paths**, click the path you want traffic on. To use another spline, select it and press +, or press the target button and click it.
+2. Under **Traffic on ...**, tick the cars that can go on it. Each copy is a random one of them. Only built cars are listed.
+3. Set Copies (0 means no traffic) and the numbers below.
+4. Press **Make copies**, or just Build: Build makes the traffic on every path that has some set. Random starts and Shuffle give the copies new places too.
 
 | Setting | What it does |
 | --- | --- |
-| Copies | The most cars on the spline. Fewer are made if the spline fills up. |
+| Copies | The most cars on the path. 0 means no traffic. Fewer are made if the path fills up. |
 | Spacing | The gap from one car's front to the next car's front. |
 | Random gap | Adds up to this much extra to each gap, so the traffic looks natural. |
 | Start offset | How far along the spline the first copy sits. |
@@ -96,7 +96,7 @@ Good to know:
 
 - Copies are **instances**: they share their car's mesh, so a long queue adds little to the file. Change the original's mesh and every copy changes too.
 - Each copy has its own rig with the car's speed and settings. Select it to tweak one car.
-- Every rig on the spline has the same Traffic settings on its Car Rig modifier (traffic on this spline), so you can change them and press Make copies from there too.
+- Every rig on the path has the same Traffic settings on its Car Rig modifier (traffic on this spline), so you can change them and press Make copies from there too.
 - Make copies again to replace the traffic. Clear copies removes it. Your original cars are never touched.
 - Copies live on a layer called `<spline>_Traffic` and don't appear in the Cars list.
 - On a spline with open ends, cars that reach the end stop there. For traffic that keeps moving, use a closed spline or a short run.
