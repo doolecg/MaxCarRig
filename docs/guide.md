@@ -77,7 +77,7 @@ The Paths list shows every path, how long it is and which cars use it.
 Traffic fills a spline with copies of cars you've already built. It works like a scatter tool.
 
 1. Build at least one car.
-2. Open **Traffic** and pick the spline.
+2. In **Paths**, under Traffic, pick the spline.
 3. Tick the cars that can go on it. Each copy is a random one of them.
 4. Set the numbers below and press **Make copies**.
 
@@ -96,6 +96,7 @@ Good to know:
 
 - Copies are **instances**: they share their car's mesh, so a long queue adds little to the file. Change the original's mesh and every copy changes too.
 - Each copy has its own rig with the car's speed and settings. Select it to tweak one car.
+- Every rig on the spline has the same Traffic settings on its Car Rig modifier (traffic on this spline), so you can change them and press Make copies from there too.
 - Make copies again to replace the traffic. Clear copies removes it. Your original cars are never touched.
 - Copies live on a layer called `<spline>_Traffic` and don't appear in the Cars list.
 - On a spline with open ends, cars that reach the end stop there. For traffic that keeps moving, use a closed spline or a short run.
@@ -116,7 +117,8 @@ These are quick: the rig isn't rebuilt, so settings and keys stay exactly as the
 Edit rig in the panel:
 
 - **New spline** moves the selected rigs to another spline.
-- **New BOTTOM**: place a helper where the car should touch the ground, then pick it.
+- **Make BOTTOM** puts a new BOTTOM under the car, uses it and selects it. Move it if the car sits too high or low, then press Update rig from helpers on the rig.
+- **Pick BOTTOM**: place your own helper where the car should touch the ground, then pick it.
 - **Mode** switches between Simple, Body and Per wheel.
 - **Side, Forward, Height** move the car off the spline. With Auto Key on, they set keys, so a car can change lanes.
 
@@ -133,7 +135,8 @@ Select the rig rectangle and open the Modify panel. Everything here can be keyed
 | Presets | Car type, suspension (soft, mid, hard) and body look. A quick start; change anything afterwards. |
 | Drive and speed | Progress, look ahead, max steer, reverse, path smoothing, offsets, ease in and out, speed tools. |
 | Bank and dive | How far the body leans in turns and dips when braking. |
-| Ground and spline | Refresh ground, the ground list, add or remove ground, pick a new spline, Update rig from helpers. |
+| Ground and spline | Refresh ground, the ground list, add or remove ground, pick a new spline, Make new BOTTOM, Update rig from helpers. |
+| Traffic on this spline | The same Traffic settings as in Paths, kept on this rig's spline, with Make copies and Clear copies. |
 | Display | Show a quick proxy or the real car in the viewport, and show or hide the helpers. |
 | Wheels | Tyre spin, suspension, travel, ray height, collision detail, lift smoothing. |
 | Body | How the body follows the ground and how late. |

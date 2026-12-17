@@ -584,7 +584,6 @@ class CarRigPanel(QtWidgets.QWidget):
         self.left.addStretch(1)
         self.right.addWidget(self._presets())
         self.right.addWidget(self._edit_rig())
-        self.right.addWidget(self._traffic())
         self.right.addWidget(self._masks())
         self.right.addWidget(self._bake())
         # Testing is for checking builds, not everyday use: ten quick clicks on the V1 logo show or hide it.
@@ -765,6 +764,7 @@ class CarRigPanel(QtWidgets.QWidget):
         row.addWidget(self.cb_spread_gap)
         row.addStretch(1)
         sec.lay.addLayout(row)
+        self._traffic(sec)
         return sec
 
     def _ground(self):
@@ -927,7 +927,10 @@ class CarRigPanel(QtWidgets.QWidget):
         row.setSpacing(px(6))
         row.addWidget(button("New spline", "Pick a new spline for the selected rigs (or the rig shown here).",
                              self.pick_edit_path))
-        row.addWidget(button("New BOTTOM", "Place a helper where the car should meet the ground (at the current "
+        row.addWidget(button("Make BOTTOM", "Puts a new BOTTOM under the car and uses it, then selects it. Move it if "
+                             "the car sits too high or low, then press Update rig from helpers on the rig.",
+                             lambda: self.act("MaxCarRig_Change.doEditMakeBottom()")))
+        row.addWidget(button("Pick BOTTOM", "Place a helper where the car should meet the ground (at the current "
                              "frame), then pick it.", self.pick_edit_bottom))
         row.addWidget(button("CAR SURFACE", "Adds every object named CAR SURFACE to this rig's ground.",
                              lambda: self.act("MaxCarRig_Change.doEditSurf()")))
@@ -968,10 +971,18 @@ class CarRigPanel(QtWidgets.QWidget):
         sec.lay.addWidget(self.edit_body)
         return sec
 
-    def _traffic(self):
-        sec = Section("Traffic", "traffic", self.settings, folded=True)
+    def _traffic(self, sec):
+        """Traffic sits in Paths: instanced copies of built cars along one spline (the same settings are on each
+        rig's Car Rig modifier, under traffic on this spline)."""
+        row = QtWidgets.QHBoxLayout()
+        title = QtWidgets.QLabel("Traffic")
+        title.setObjectName("sectionTitle")
+        row.addWidget(title)
+        row.addStretch(1)
         self.lbl_traffic = label("")
-        sec.add_tool(self.lbl_traffic)
+        row.addWidget(self.lbl_traffic)
+        sec.lay.addSpacing(px(6))
+        sec.lay.addLayout(row)
         hint = label("Instanced copies of built cars along a spline. Tick the cars to use: each copy is a random one "
                      "of them.")
         hint.setWordWrap(True)
@@ -1030,7 +1041,6 @@ class CarRigPanel(QtWidgets.QWidget):
         row.addWidget(button("Clear copies", "Takes every copy off this spline. The cars you copied are not touched.",
                              lambda: self.act("MaxCarRig_Traffic.doClear()")), 1)
         sec.lay.addLayout(row)
-        return sec
 
     def tick_traffic(self, _item):
         if self._updating:
