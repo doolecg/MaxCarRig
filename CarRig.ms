@@ -1395,7 +1395,7 @@ buttonText:"SCR"
 
 		local toolVersion = "1.1.0"
 		-- The test build within a version, so a log or the About panel says exactly which file is loaded.
-		local toolBuild = "beta7"
+		local toolBuild = "beta8"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (
@@ -4698,7 +4698,7 @@ ca.metre = units.decodeValue "1m"
 		-- The car objects are instanced where they stood before the rig (each part's saved place), so the copy
 		-- is built from the car at rest, not from wherever the rig has it on this frame.
 		fn copyRig src sp d side mode grounds bumps = (
-			local cars, wheels, bottom, parts, rest, clones, one, p, k, tm, op, newCars, newWheels, newBottom, root, ca, srcCa, c, v, buf, keepLines, usePivot, fwd, lay, cSrc, spare, step = "start", made = #()
+			local cars, wheels, bottom, parts, rest, clones, one, p, k, tm, op, newCars, newWheels, newBottom, root, ca, srcCa, c, v, buf, keepLines, usePivot, fwd, lay, cSrc, spare, step = "start", made = #(), failMsg
 			cars = for n in MaxCarRig_UI.nodesFrom (MaxCarRig_UI.rawProp src "MaxCarRig_inCars") where isValidNode n collect n
 			wheels = for n in MaxCarRig_UI.nodesFrom (MaxCarRig_UI.rawProp src "MaxCarRig_inWheels") collect (if isValidNode n then n else undefined)
 			bottom = (MaxCarRig_UI.nodesFrom (MaxCarRig_UI.rawProp src "MaxCarRig_inBottom"))[1]
@@ -4813,8 +4813,10 @@ ca.metre = units.decodeValue "1m"
 				-- Nothing half made is left behind: the clones, BOTTOM and any rig made so far go.
 				if root != undefined and isValidNode root do for n in MaxCarRig_UI.withDescendants #(root) do append made n
 				for n in made where isValidNode n do try (delete n) catch ()
-				throw (step + ": " + getCurrentException())
+				-- MaxScript only allows a bare throw inside catch, so the message is thrown just below.
+				failMsg = step + ": " + getCurrentException()
 			)
+			if failMsg != undefined do throw failMsg
 			root
 		)
 
