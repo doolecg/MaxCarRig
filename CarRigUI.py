@@ -1001,9 +1001,13 @@ class CarRigPanel(QtWidgets.QWidget):
         row = QtWidgets.QHBoxLayout()
         row.addWidget(label("Spline"))
         self.dd_tr_path = QtWidgets.QComboBox()
-        self.dd_tr_path.setToolTip("The spline to fill. Its traffic settings are kept on it.")
+        self.dd_tr_path.setToolTip("The spline to fill: every path in the Paths list (Detect finds them), splines with "
+                                   "traffic already, and any you add with + or pick. Its traffic settings are kept on it.")
         self.dd_tr_path.activated.connect(lambda i: self.act("MaxCarRig_Traffic.pyTrPath %d" % (i + 1)))
         row.addWidget(self.dd_tr_path, 1)
+        row.addWidget(icon_button("plus", "Add the splines selected in the viewport. They join the Paths list too.",
+                                  lambda: self.act("MaxCarRig_Traffic.doTrAdd()")))
+        row.addWidget(icon_button("target", "Pick any spline in the scene.", self.pick_traffic_path))
         sec.lay.addLayout(row)
         self.tr_cars = QtWidgets.QListWidget()
         self.tr_cars.setToolTip("Tick the built cars that go on this spline.")
@@ -1052,6 +1056,11 @@ class CarRigPanel(QtWidgets.QWidget):
         row.addWidget(button("Clear copies", "Takes every copy off this spline. The cars you copied are not touched.",
                              lambda: self.act("MaxCarRig_Traffic.doClear()")), 1)
         sec.lay.addLayout(row)
+
+    def pick_traffic_path(self):
+        self.lbl_status.setText("Pick a spline in a viewport. Right-click or Esc cancels.")
+        self.act("(local o = pickObject filter:MaxCarRig_Traffic.isShape; if isValidNode o do MaxCarRig_Traffic.doTrPick o)")
+        self.lbl_status.setText("Ready")
 
     def tick_traffic(self, _item):
         if self._updating:

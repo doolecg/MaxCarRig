@@ -1404,7 +1404,7 @@ buttonText:"SCR"
 
 		local toolVersion = "1.1.0"
 		-- The test build within a version, so a log or the About panel says exactly which file is loaded.
-		local toolBuild = "beta3"
+		local toolBuild = "beta4"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (
@@ -4564,9 +4564,13 @@ ca.metre = units.decodeValue "1m"
 	-- The settings are kept on the spline, so Make copies again gives the same traffic.
 	rollout MaxCarRig_Traffic "Traffic" width:540
 	(
+		fn isShape o = superClassOf o == Shape
 		group "Copies of built cars along a spline (instances)"
 		(
-			dropdownlist ddTrPath "Spline" width:488
+			dropdownlist ddTrPath "Spline" width:330 across:3
+			button btnTrAdd "Add selected" width:72 offset:[88, 16] tooltip:"Adds the splines selected in the viewport (they join the Paths list too)."
+			pickbutton pbTrPick "Pick" width:72 offset:[10, 16] filter:isShape tooltip:"Pick any spline in the scene."
+
 			multiListBox mlbTrCars "Cars to copy (pick one or more; each copy is a random one of them)" height:5 width:488
 			spinner spTrCount "Copies" type:#integer range:[1, 500, 10] fieldwidth:50 across:3
 			spinner spTrGap "Spacing (m)" range:[1, 10000, 12] fieldwidth:50
@@ -4641,6 +4645,8 @@ ca.metre = units.decodeValue "1m"
 			local old = curPath(), sp, k, ticked = #(), sel = #{}, pathNames, carNames
 			for i in (mlbTrCars.selection as array) where i <= trCars.count and isValidNode trCars[i] do append ticked (bodyOf trCars[i])
 			trPaths = for p in MaxCarRig_UI.pathList where isValidNode p collect p
+			-- Splines that already have traffic settings (from an earlier session or the rig's panel) stay on offer.
+			for p in shapes where findItem trPaths p == 0 and getUserProp p "MaxCarRig" != true and MaxCarRig_UI.rawProp p "MaxCarRig_traffic" != undefined do append trPaths p
 			for r in shapes where getUserProp r "MaxCarRig" == true do (
 				sp = (MaxCarRig_UI.nodesFrom (MaxCarRig_UI.rawProp r "MaxCarRig_inPath"))[1]
 				if isValidNode sp and findItem trPaths sp == 0 do append trPaths sp
@@ -4853,6 +4859,8 @@ ca.metre = units.decodeValue "1m"
 		on MaxCarRig_Traffic open do fillTraffic()
 		on ddTrPath selected i do (local sp = curPath(); if sp != undefined do loadSettings sp; showCount())
 		on btnTrMake pressed do doMake()
+		on btnTrAdd pressed do doTrAdd()
+		on pbTrPick picked o do doTrPick o
 		on btnTrClear pressed do doClear()
 
 		-- Actions: the handlers above call these, and so does the PySide panel (CarRigUI.py).
@@ -4886,6 +4894,19 @@ ca.metre = units.decodeValue "1m"
 			if curPath() != undefined do loadSettings (curPath())
 			showCount()
 		)
+		-- Any spline in the scene can carry traffic: added splines join the Paths list too, and the last one added
+		-- is picked here.
+		fn useSplines nodes = (
+			local ok = for o in nodes where isValidNode o and superClassOf o == Shape and getUserProp o "MaxCarRig" != true and not (MaxCarRig_UI.inRig o) collect o
+			if ok.count == 0 then MaxCarRig_UI.say "Select one or more splines first (not a rig rectangle)." title:"Car Rig traffic"
+			else (
+				MaxCarRig_UI.addPaths ok
+				fillTraffic()
+				pyTrPath (findItem trPaths ok[ok.count])
+			)
+		)
+		fn doTrAdd = useSplines (for o in selection collect o)
+		fn doTrPick o = useSplines #(o)
 		fn pyTrState = (
 			local s, sp = curPath(), sel = mlbTrCars.selection as array
 			s = "{\"paths\":["

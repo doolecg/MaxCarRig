@@ -77,7 +77,7 @@ The Paths list shows every path, how long it is and which cars use it.
 Traffic fills a spline with copies of cars you've already built. It works like a scatter tool.
 
 1. Build at least one car.
-2. In **Paths**, under Traffic, pick the spline.
+2. In **Paths**, under Traffic, pick the spline. The list has every path Detect found, plus any spline you add: select splines and press +, or press the target button and click one.
 3. Tick the cars that can go on it. Each copy is a random one of them.
 4. Set the numbers below and press **Make copies**.
 
