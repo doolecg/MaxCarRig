@@ -1026,11 +1026,22 @@ class CarRigPanel(QtWidgets.QWidget):
         lay.addLayout(row)
         sec.lay.addWidget(self.tr_body)
 
-    def tr_body_enabled(self, ok):
-        self.cb_tr_on.setEnabled(ok)
-        self.tr_body.setEnabled(ok)
-        if not ok:
-            self.lbl_traffic.setText("Traffic didn't start: Testing > Log has the reason")
+    def tr_body_enabled(self, tr):
+        # Instances need the tool's Traffic part running, a path, and at least one built car; the label says
+        # which is missing so a greyed-out box is never a mystery.
+        if tr is None:
+            why = "Instances didn't start: Testing > Log has the reason"
+        elif not 1 <= tr["path"] <= len(tr["paths"]):
+            why = "Add or detect a path first"
+        elif not tr["cars"]:
+            why = "Build a car first: instances copy rigged cars"
+        else:
+            why = ""
+        self.cb_tr_on.setEnabled(not why)
+        self.tr_body.setEnabled(not why)
+        self.cb_tr_on.setToolTip(why or "Fill this path with copies of the ticked cars.")
+        if why:
+            self.lbl_traffic.setText(why)
 
     def path_picked(self, item, _old):
         if self._updating or item is None:
@@ -1372,9 +1383,9 @@ class CarRigPanel(QtWidgets.QWidget):
             for key, name in (("offSide", "side"), ("offFwd", "fwd"), ("offZ", "z")):
                 set_spin(self.sp_off[key], edit[name], unit)
         traffic = s.get("traffic")
-        self.tr_body_enabled(traffic is not None)
         if traffic is not None:
             self.show_traffic(traffic)
+        self.tr_body_enabled(traffic)
         matte = s.get("matte")
         if matte is not None:
             self.seg_matte.set_value(matte["mode"])

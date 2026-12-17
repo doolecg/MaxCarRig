@@ -1395,7 +1395,7 @@ buttonText:"SCR"
 
 		local toolVersion = "1.1.0"
 		-- The test build within a version, so a log or the About panel says exactly which file is loaded.
-		local toolBuild = "beta10"
+		local toolBuild = "beta11"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (
@@ -4571,12 +4571,11 @@ ca.metre = units.decodeValue "1m"
 	-- The settings are kept on the spline, so Make copies again gives the same traffic.
 	rollout MaxCarRig_Traffic "Traffic" width:540
 	(
-		fn isShape o = superClassOf o == Shape
 		group "Copies of built cars along a spline (instances)"
 		(
 			dropdownlist ddTrPath "Spline" width:330 across:3
 			button btnTrAdd "Add selected" width:72 offset:[88, 16] tooltip:"Adds the splines selected in the viewport (they join the Paths list too)."
-			pickbutton pbTrPick "Pick" width:72 offset:[10, 16] filter:isShape tooltip:"Pick any spline in the scene."
+			pickbutton pbTrPick "Pick" width:72 offset:[10, 16] tooltip:"Pick any spline in the scene."
 
 			checkbox cbTrOn "Instances on this spline" checked:false
 			multiListBox mlbTrCars "Rigged cars to use (each instance is a random one of them)" height:5 width:488
