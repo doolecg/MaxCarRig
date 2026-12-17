@@ -1395,7 +1395,7 @@ buttonText:"SCR"
 
 		local toolVersion = "1.1.0"
 		-- The test build within a version, so a log or the About panel says exactly which file is loaded.
-		local toolBuild = "beta12"
+		local toolBuild = "beta13"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (
@@ -4830,11 +4830,13 @@ ca.metre = units.decodeValue "1m"
 			root
 		)
 
-		-- Makes the traffic on spline sp from rigs srcs: copies at the start offset, then every spacing plus a
-		-- random extra, until count copies or the end of the spline. Old copies on sp go first.
+		-- Makes the traffic on spline sp from rigs srcs: count copies, each a random one of srcs, at random places
+		-- along the spline, never closer than gap (metres) to another copy or to a built car's start on sp. Open
+		-- splines use the first 70% (as Random starts does) so cars don't pile up at the end; closed ones all of it.
+		-- Old copies on sp go first. start and jitter are no longer used (kept so older calls still work).
 		-- modePick: 1 Simple, 2 Body, 3 the car's own mode. Returns #(copies made, message).
 		fn makeTraffic sp srcs count gap jitter start side sideRand seedVal modePick = (
-			local m = units.decodeValue "1m", len, d, made = 0, src, mode, grounds, skip = #(), bumps = undefined, root, t0 = timeStamp(), msg, full = false, sd
+			local m = units.decodeValue "1m", len, d, made = 0, src, mode, grounds, skip = #(), bumps = undefined, root, t0 = timeStamp(), msg, full = false, sd, taken = #(), span, tries = 0, fits, dd, closedSp
 			srcs = for r in srcs where isValidNode r and getUserProp r "MaxCarRig" == true collect r
 			if not isValidNode sp then return #(0, "Pick a spline first.")
 			if srcs.count == 0 then return #(0, "Tick at least one built car to copy. Only built cars (with a rig) can be copied.")
@@ -4849,28 +4851,43 @@ ca.metre = units.decodeValue "1m"
 			if grounds.count > 0 do bumps = MaxCarRig_UI.findBumps sp grounds
 			seed seedVal
 			MaxCarRig_UI.logLine ("Traffic on " + sp.name + ": up to " + count as string + " copies of " + MaxCarRig_UI.names srcs + ", grounds " + MaxCarRig_UI.names grounds)
-			d = start * m + random 0.0 (jitter * m)
+			closedSp = isClosed sp 1
+			span = if closedSp then len else len * 0.7
+			-- Built cars already on this spline keep their room: their start is their Forward offset.
+			for r in shapes where getUserProp r "MaxCarRig" == true and getUserProp r "MaxCarRig_copy" != true and \
+				(MaxCarRig_UI.nodesFrom (MaxCarRig_UI.rawProp r "MaxCarRig_inPath"))[1] == sp do
+				try (append taken (MaxCarRig_UI.rigParams r).offFwd) catch ()
 			undo "Car Rig traffic" on (
-				for k = 1 to count while not full do (
-					if k > 1 do d += gap * m + random 0.0 (jitter * m)
-					if d > len then full = true
-					else (
+				while made < count and tries < count * 40 do (
+					tries += 1
+					d = random 0.0 span
+					fits = true
+					for t in taken do (
+						dd = abs (t - d)
+						if closedSp do dd = amin dd (len - dd)
+						if dd < gap * m do fits = false
+					)
+					if fits do (
+						append taken d
 						src = srcs[random 1 srcs.count]
 						mode = if modePick == 3 then getUserProp src "MaxCarRig_inMode" else modePick
 						if not isKindOf mode Integer do mode = 2
 						if mode > 1 and grounds.count == 0 do mode = 1
 						sd = side * m + (if sideRand > 0.0 then random (-sideRand * m) (sideRand * m) else 0.0)
 						root = try (copyRig src sp d sd mode grounds bumps) catch (MaxCarRig_UI.logLine ("  copy failed: " + getCurrentException()); undefined)
-						if root != undefined do (
+						if root != undefined then (
 							made += 1
 							MaxCarRig_UI.logLine ("  copy " + made as string + ": " + root.name + " of " + src.name + ", " + units.formatValue d + " along, " + units.formatValue sd + " to the side, mode " + MaxCarRig_UI.modeNames[mode])
 						)
+						-- A copy that failed won't work on the next try either: stop rather than log it count times.
+						else tries = count * 40
 					)
 				)
 			)
+			full = made < count
 			MaxCarRig_UI.watchRigs()
 			msg = made as string + " copies on " + sp.name + " in " + ((timeStamp() - t0) / 1000.0) as string + " s"
-			if full do msg += " (the spline is full: lower the spacing or start offset for more)"
+			if full do msg += " (no more room: lower Offset or Number)"
 			MaxCarRig_UI.logLine ("  " + msg)
 			#(made, msg)
 		)
@@ -5139,7 +5156,13 @@ ca.metre = units.decodeValue "1m"
 				for fn_n in found where isValidNode fn_n do append res fn_n
 			)
 			res
+		)		-- The first mesh of a rig's car (a group head or Dummy at the top is no use for instance checks).
+		fn carMesh root = (
+			local res = undefined, cars = rigNodes root "MaxCarRig_inCars"
+			for cm_n in (MaxCarRig_UI.withDescendants cars) where res == undefined and superClassOf cm_n == GeometryClass and not isGroupHead cm_n do res = cm_n
+			res
 		)
+
 		fn listIndexOf root = (
 			local hit = 0
 			for li = 1 to MaxCarRig_UI.carList.count where MaxCarRig_UI.carList[li][6] == root do hit = li
@@ -5314,7 +5337,7 @@ ca.metre = units.decodeValue "1m"
 			local t0, tAll, mv, rigs, root, ca, ci, msg, good, samples, made, bodies, col, ids, parts
 			local hidList, prox, wheels, grounds, path, body, z0, z1, oldRoot, oldMode, newMode, res, picked, cs, bakedBefore, bakedAfter, bakedCopy, live
 			local skip, nSurf, nPaths, nw, helpers, h, nLeft, nHelp, nHid, found, keepRange, keepFrom, keepTo, keepReplace, redrawOn, redrawOff, steps0, n0, built, sel, used, wasSlider, held = false, cars, keepMode, runRes, pk, keyEnd
-			local offs1, offs2, gapOk, nCopy, oldPaths, nA, nB
+			local offs1, offs2, gapOk, nCopy, oldPaths, nA, nB, srcAll, usedSrc, cmA, gMin, gMax, offs3, srcOf, closedP, spanP
 			nPass = 0
 			nWarn = 0
 			nFail = 0
@@ -5693,7 +5716,7 @@ ca.metre = units.decodeValue "1m"
 						nCopy = 0
 						for rr in cs do (
 							found = #()
-							InstanceMgr.GetInstances (rigNodes rr "MaxCarRig_inCars")[1] &found
+							if carMesh rr != undefined do InstanceMgr.GetInstances (carMesh rr) &found
 							if found.count > 1 do nCopy += 1
 						)
 						msg = ""
@@ -5711,6 +5734,42 @@ ca.metre = units.decodeValue "1m"
 						nw = 0
 						for o in objects where getUserProp o "MaxCarRig_copyPart" == true do nw += 1
 						tCheck "Clear traffic" ((MaxCarRig_Traffic.copiesOn path).count == 0 and nw == 0) (nw as string + " copied objects left")
+
+						-- Random pick and random places: every built car offered, 8 copies, Offset 8 m. More than one car is
+						-- used (when there is more than one), every copy is an instance of the car it came from, no two are
+						-- closer than 8 m, the gaps are uneven (random, not a fixed spacing), and the same seed repeats.
+						srcAll = MaxCarRig_Traffic.sourceRigs()
+						res = MaxCarRig_Traffic.makeTraffic path srcAll 8 8.0 0.0 0.0 0.0 0.0 11 2
+						cs = MaxCarRig_Traffic.copiesOn path
+						usedSrc = #()
+						nCopy = 0
+						for rr in cs do (
+							cmA = carMesh rr
+							srcOf = undefined
+							for sr in srcAll where srcOf == undefined and cmA != undefined and carMesh sr != undefined and (carMesh sr).baseObject == cmA.baseObject do srcOf = sr
+							if srcOf != undefined do (
+								nCopy += 1
+								if findItem usedSrc srcOf == 0 do append usedSrc srcOf
+							)
+						)
+						offs3 = sort (for rr in cs collect (MaxCarRig_UI.rigParams rr).offFwd)
+						gMin = 1e30
+						gMax = 0.0
+						for oi = 2 to offs3.count do (
+							gMin = amin gMin (offs3[oi] - offs3[oi - 1])
+							gMax = amax gMax (offs3[oi] - offs3[oi - 1])
+						)
+						tCheck "Instances pick from every ticked car" (srcAll.count < 2 or cs.count < 2 or usedSrc.count > 1) \
+							(usedSrc.count as string + " of " + srcAll.count as string + " cars used in " + cs.count as string + " copies: " + MaxCarRig_UI.names usedSrc)
+						tCheck "Instances are instances of their car" (cs.count > 0 and nCopy == cs.count) (nCopy as string + " of " + cs.count as string + " share their car's mesh")
+						closedP = isClosed path 1
+						spanP = if closedP then curveLength path 1 else (curveLength path 1) * 0.7
+						tCheck "Instances placed at random" (offs3.count < 3 or (gMin >= units.decodeValue "8m" - 0.01 and gMax - gMin > units.decodeValue "1m" and offs3[offs3.count] <= spanP + 0.01)) \
+							("gaps " + units.formatValue gMin + " to " + units.formatValue gMax + ", last at " + units.formatValue (if offs3.count > 0 then offs3[offs3.count] else 0.0) + " of " + units.formatValue spanP)
+						MaxCarRig_Traffic.makeTraffic path srcAll 8 8.0 0.0 0.0 0.0 0.0 11 2
+						offs2 = sort (for rr in (MaxCarRig_Traffic.copiesOn path) collect (MaxCarRig_UI.rigParams rr).offFwd)
+						tCheck "Instances same seed, same places" (offs3 as string == offs2 as string) ""
+						MaxCarRig_Traffic.clearTraffic path
 
 						-- Instances as a mode on the spline, the way Build and Random starts run it: on, Number 3, Offset 8 m,
 						-- this car ticked. makeAll false (Build) makes them; makeAll true (Random starts) moves them; off clears.

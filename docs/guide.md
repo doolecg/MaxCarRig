@@ -79,14 +79,14 @@ Instances is a mode on each path, like a scatter along a spline. Turn it on and 
 1. In **Paths**, click the path. To use another spline, select it and press +, or press the target button and click it.
 2. Tick **Instances**.
 3. Tick the built cars it can use. Each copy is a random pick from them.
-4. Set **Number** (the most copies) and **Offset** (the gap from one car's front to the next).
+4. Set **Number** (how many copies) and **Offset** (the smallest gap allowed between two cars).
 5. Press **Update**, or just Build. Build makes the instances on every path that has them on. Random starts and Shuffle move them too.
 
 Good to know:
 
 - Copies share their car's mesh, so a long queue adds little to the file. Change the original's mesh and every copy changes too.
-- Each gap gets a little random extra so the queue looks natural. The same layout comes back until Random starts or Shuffle picks a new one.
-- If the spline fills up, fewer copies are made than Number.
+- Copies go at random places along the spline, each a random pick from the ticked cars, and keep clear of your built cars. On an open spline they use the first 70%, so they don't pile up at the end. The same layout comes back until Random starts or Shuffle picks a new one.
+- If there's no room left, fewer copies are made than Number.
 - Each copy has its own rig with the car's speed and settings. Select one to tweak it.
 - The same switch, cars, Number and Offset are on every rig on the path (Car Rig modifier, instances on this spline).
 - Untick Instances to remove them straight away. Your original cars are never touched.
