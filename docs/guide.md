@@ -72,32 +72,24 @@ The Paths list shows every path, how long it is and which cars use it.
 - **Random starts** gives each car a random start point, so cars on one path don't sit on top of each other.
 - **Shuffle** shares them out again in a new order.
 
-## 7. Traffic: lots of cars on one spline
+## 7. Instances: lots of cars on one spline
 
-Traffic fills a spline with copies of cars you've already built. It works like a scatter tool.
+Instances is a mode on each path, like a scatter along a spline. Turn it on and the spline fills with copies of cars you've already built.
 
-1. In **Paths**, click the path you want traffic on. To use another spline, select it and press +, or press the target button and click it.
-2. Under **Traffic on ...**, tick the cars that can go on it. Each copy is a random one of them. Only built cars are listed.
-3. Set Copies (0 means no traffic) and the numbers below.
-4. Press **Make copies**, or just Build: Build makes the traffic on every path that has some set. Random starts and Shuffle give the copies new places too.
-
-| Setting | What it does |
-| --- | --- |
-| Copies | The most cars on the path. 0 means no traffic. Fewer are made if the path fills up. |
-| Spacing | The gap from one car's front to the next car's front. |
-| Random gap | Adds up to this much extra to each gap, so the traffic looks natural. |
-| Start offset | How far along the spline the first copy sits. |
-| Side | Moves all copies off the spline, for another lane. Left is plus. |
-| Random side | Moves each copy up to this far either way. |
-| Seed | Change it for a different mix. The same seed always gives the same traffic. |
-| Rig as | Simple is the lightest. Body sits on the ground. Same copies the car's own mode. |
+1. In **Paths**, click the path. To use another spline, select it and press +, or press the target button and click it.
+2. Tick **Instances**.
+3. Tick the built cars it can use. Each copy is a random pick from them.
+4. Set **Number** (the most copies) and **Offset** (the gap from one car's front to the next).
+5. Press **Update**, or just Build. Build makes the instances on every path that has them on. Random starts and Shuffle move them too.
 
 Good to know:
 
-- Copies are **instances**: they share their car's mesh, so a long queue adds little to the file. Change the original's mesh and every copy changes too.
-- Each copy has its own rig with the car's speed and settings. Select it to tweak one car.
-- Every rig on the path has the same Traffic settings on its Car Rig modifier (traffic on this spline), so you can change them and press Make copies from there too.
-- Make copies again to replace the traffic. Clear copies removes it. Your original cars are never touched.
+- Copies share their car's mesh, so a long queue adds little to the file. Change the original's mesh and every copy changes too.
+- Each gap gets a little random extra so the queue looks natural. The same layout comes back until Random starts or Shuffle picks a new one.
+- If the spline fills up, fewer copies are made than Number.
+- Each copy has its own rig with the car's speed and settings. Select one to tweak it.
+- The same switch, cars, Number and Offset are on every rig on the path (Car Rig modifier, instances on this spline).
+- Untick Instances to remove them straight away. Your original cars are never touched.
 - Copies live on a layer called `<spline>_Traffic` and don't appear in the Cars list.
 - On a spline with open ends, cars that reach the end stop there. For traffic that keeps moving, use a closed spline or a short run.
 

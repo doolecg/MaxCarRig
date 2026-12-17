@@ -1248,21 +1248,15 @@ buttonText:"SCR"
 			-- Traffic on this rig's spline: the same settings as the tool's Paths panel, read from and saved on the
 			-- spline. Make copies and Clear copies are done by the Car Rig tool once the click is over, since they
 			-- can delete this very rig (when it is a copy).
-			rollout rTraffic "Car Rig: traffic on this spline"
+			rollout rTraffic "Car Rig: instances on this spline"
 			(
-				multiListBox mlbCars "Cars to copy" height:4
-				spinner spCount "Copies" type:#integer range:[0, 500, 0] fieldwidth:56
-				spinner spGap "Spacing (m)" range:[1, 10000, 12] fieldwidth:56
-				spinner spJitter "Random gap (m)" range:[0, 10000, 6] fieldwidth:56
-				spinner spStart "Start offset (m)" range:[0, 100000, 10] fieldwidth:56
-				spinner spSide "Side (m)" range:[-1000, 1000, 0] fieldwidth:56
-				spinner spSideRand "Random side (m)" range:[0, 1000, 0] fieldwidth:56
-				spinner spSeed "Seed" type:#integer range:[0, 99999, 1] fieldwidth:56
-				dropdownlist ddMode "Copies rig as" items:#("Simple", "Body", "Same as car") selection:2 width:140
-				button btnMake "Make copies" width:140 height:26
-				button btnClear "Clear copies" width:140
+				checkbox cbOn "Instances on this spline"
+				multiListBox mlbCars "Rigged cars to use" height:4
+				spinner spCount "Number" type:#integer range:[1, 500, 10] fieldwidth:56
+				spinner spGap "Offset (m)" range:[1, 10000, 12] fieldwidth:56
+				button btnMake "Update instances" width:140 height:26
 				label lblCopies "" align:#left
-				local srcs = #(), bodies = #()
+				local srcs = #(), bodies = #(), seedKept = "1"
 				fn rawLine r key = (
 					local hit
 					for l in filterString (getUserPropBuffer r) "\r\n" where hit == undefined and matchPattern l pattern:(key + "*=*") do
@@ -1272,7 +1266,7 @@ buttonText:"SCR"
 				fn handlesOf txt = for h in filterString ((txt as string) + "") "n_" collect (h as integer)
 				fn pathNode = maxOps.getNodeByHandle this.pathHandle
 				fn fillCars = (
-					local h, b
+					local h
 					srcs = #()
 					bodies = #()
 					for r in shapes where getUserProp r "MaxCarRig" == true and getUserProp r "MaxCarRig_copy" != true do (
@@ -1281,61 +1275,58 @@ buttonText:"SCR"
 					)
 					mlbCars.items = for r in srcs collect r.name
 				)
+				-- The same settings the tool's Paths panel shows, kept on the spline: "t<number>|<offset>|<seed>|<on>".
 				fn loadAll = (
 					local sp = pathNode(), t, v, hs, sel = #{}, n = 0
 					fillCars()
+					cbOn.checked = false
 					if isValidNode sp do (
 						t = rawLine sp "MaxCarRig_traffic"
 						if t != undefined do (
 							v = filterString t "t|"
-							if v.count >= 8 do (
+							if v.count >= 8 then (
+								spCount.value = amax 1 (v[1] as integer)
+								spGap.value = v[2] as float
+								seedKept = v[7]
+								cbOn.checked = (v[1] as integer) > 0
+							) else if v.count >= 4 do (
 								spCount.value = v[1] as integer
 								spGap.value = v[2] as float
-								spJitter.value = v[3] as float
-								spStart.value = v[4] as float
-								spSide.value = v[5] as float
-								spSideRand.value = v[6] as float
-								spSeed.value = v[7] as integer
-								ddMode.selection = v[8] as integer
+								seedKept = v[3]
+								cbOn.checked = v[4] == "1"
 							)
 						)
 						hs = handlesOf (rawLine sp "MaxCarRig_trafficCars")
 						for i = 1 to bodies.count where findItem hs bodies[i] != 0 do sel[i] = true
 						mlbCars.selection = sel
 						for r in shapes where getUserProp r "MaxCarRig_copy" == true and getUserProp r "MaxCarRig_copyPath" == sp.handle do n += 1
-						lblCopies.text = n as string + " copies on " + sp.name
+						lblCopies.text = n as string + " instances on " + sp.name
 					)
 				)
 				fn saveAll = (
 					local sp = pathNode(), t = "n"
 					if isValidNode sp do (
-						setUserProp sp "MaxCarRig_traffic" ("t" + spCount.value as string + "|" + spGap.value as string + "|" + spJitter.value as string + "|" + \
-							spStart.value as string + "|" + spSide.value as string + "|" + spSideRand.value as string + "|" + spSeed.value as string + "|" + ddMode.selection as string)
+						setUserProp sp "MaxCarRig_traffic" ("t" + spCount.value as string + "|" + spGap.value as string + "|" + seedKept + "|" + (if cbOn.checked then "1" else "0"))
 						for i in (mlbCars.selection as array) where i <= bodies.count do t += (if t == "n" then "" else "_") + bodies[i] as string
 						setUserProp sp "MaxCarRig_trafficCars" t
 					)
 				)
-				fn ask action = (
+				-- Done by the Car Rig tool once the click is over: updating can delete this very rig (if it is one).
+				fn ask = (
 					global MaxCarRig_UI, MaxCarRig_changeLater
 					local m = custAttributes.getOwner this, r
 					r = if m == undefined then undefined else (for n in refs.dependentNodes m where isValidNode n collect n)[1]
 					saveAll()
 					if MaxCarRig_UI == undefined or not MaxCarRig_UI.open do (try (macros.run "V1_Scripts" "V1_SimpleCarRig") catch ())
-					if MaxCarRig_changeLater == undefined then messageBox "Install the Car Rig tool (V1_SimpleCarRig.mzp) to make traffic." title:"Car Rig"
-					else MaxCarRig_changeLater r action (pathNode())
+					if MaxCarRig_changeLater == undefined then messageBox "Install the Car Rig tool (V1_SimpleCarRig.mzp) to make instances." title:"Car Rig"
+					else MaxCarRig_changeLater r #traffic (pathNode())
 				)
 				on rTraffic open do loadAll()
 				on mlbCars selectionEnd do saveAll()
 				on spCount changed v do saveAll()
 				on spGap changed v do saveAll()
-				on spJitter changed v do saveAll()
-				on spStart changed v do saveAll()
-				on spSide changed v do saveAll()
-				on spSideRand changed v do saveAll()
-				on spSeed changed v do saveAll()
-				on ddMode selected i do saveAll()
-				on btnMake pressed do ask #traffic
-				on btnClear pressed do ask #trafficClear
+				on cbOn changed st do ask()
+				on btnMake pressed do ask()
 			)
 
 			rollout rWheels "Car Rig: wheels"
@@ -1404,7 +1395,7 @@ buttonText:"SCR"
 
 		local toolVersion = "1.1.0"
 		-- The test build within a version, so a log or the About panel says exactly which file is loaded.
-		local toolBuild = "beta5"
+		local toolBuild = "beta6"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (
@@ -4585,17 +4576,12 @@ ca.metre = units.decodeValue "1m"
 			button btnTrAdd "Add selected" width:72 offset:[88, 16] tooltip:"Adds the splines selected in the viewport (they join the Paths list too)."
 			pickbutton pbTrPick "Pick" width:72 offset:[10, 16] filter:isShape tooltip:"Pick any spline in the scene."
 
-			multiListBox mlbTrCars "Cars to copy (pick one or more; each copy is a random one of them)" height:5 width:488
-			spinner spTrCount "Copies" type:#integer range:[0, 500, 0] fieldwidth:50 across:3
-			spinner spTrGap "Spacing (m)" range:[1, 10000, 12] fieldwidth:50
-			spinner spTrJitter "Random gap (m)" range:[0, 10000, 6] fieldwidth:50
-			spinner spTrStart "Start offset (m)" range:[0, 100000, 10] fieldwidth:50 across:3
-			spinner spTrSide "Side (m)" range:[-1000, 1000, 0] fieldwidth:50
-			spinner spTrSideRand "Random side (m)" range:[0, 1000, 0] fieldwidth:50
-			spinner spTrSeed "Seed" type:#integer range:[0, 99999, 1] fieldwidth:50 across:2 align:#left
-			radiobuttons rbTrMode "Copies rig as" labels:#("Simple", "Body", "Same as car") default:2 align:#right
-			button btnTrMake "Make copies" width:240 height:26 across:2
-			button btnTrClear "Clear copies" width:240 height:26
+			checkbox cbTrOn "Instances on this spline" checked:false
+			multiListBox mlbTrCars "Rigged cars to use (each instance is a random one of them)" height:5 width:488
+			spinner spTrCount "Number" type:#integer range:[1, 500, 10] fieldwidth:50 across:2 align:#left
+			spinner spTrGap "Offset (m)" range:[1, 10000, 12] fieldwidth:50 align:#left
+			button btnTrMake "Update instances" width:240 height:26 across:2
+			button btnTrClear "Clear instances" width:240 height:26
 			label lblTr "" align:#left width:488
 		)
 		-- The splines on offer: the Paths list, plus any spline a rig drives or that has copies on it.
@@ -4615,28 +4601,33 @@ ca.metre = units.decodeValue "1m"
 		-- The car body a rig was built from: it stays the same when the rig is rebuilt, so ticks are kept by it.
 		fn bodyOf r = (MaxCarRig_UI.nodesFrom (MaxCarRig_UI.rawProp r "MaxCarRig_inCars"))[1]
 
-		-- Settings kept on the spline: count, spacing, random gap, start, side, random side (metres), seed, mode.
+		-- Instances work like a scatter along a spline: on or off, a number and an offset (the gap from one car's
+		-- front to the next). The rest is fixed so it stays simple: each gap gets up to half an offset more at
+		-- random, the first car sits one offset in, copies ride the spline's centre in Body mode (Simple with no
+		-- ground), and a seed kept on the spline makes the same layout until Random starts or Shuffle picks a new one.
+		local trSeed = 1
+		-- Kept on the spline as "t<number>|<offset>|<seed>|<on>". 1.1.0 betas 1-5 wrote 8 fields; those still read.
 		fn saveSettings sp = (
-			local t = "t" + spTrCount.value as string + "|" + spTrGap.value as string + "|" + spTrJitter.value as string + "|" + \
-				spTrStart.value as string + "|" + spTrSide.value as string + "|" + spTrSideRand.value as string + "|" + \
-				spTrSeed.value as string + "|" + rbTrMode.state as string, bodies = #()
+			local t = "t" + spTrCount.value as string + "|" + spTrGap.value as string + "|" + trSeed as string + "|" + (if cbTrOn.checked then "1" else "0"), bodies = #()
 			for i in (mlbTrCars.selection as array) where i <= trCars.count do append bodies (bodyOf trCars[i])
 			setUserProp sp "MaxCarRig_traffic" t
 			setUserProp sp "MaxCarRig_trafficCars" (MaxCarRig_UI.handlesText bodies)
 		)
 		fn loadSettings sp = (
 			local t = MaxCarRig_UI.rawProp sp "MaxCarRig_traffic", v, hs, sel = #{}
+			cbTrOn.checked = false
 			if t != undefined do (
 				v = filterString t "t|"
-				if v.count >= 8 do (
+				if v.count >= 8 then (
+					spTrCount.value = amax 1 (v[1] as integer)
+					spTrGap.value = v[2] as float
+					trSeed = v[7] as integer
+					cbTrOn.checked = (v[1] as integer) > 0
+				) else if v.count >= 4 do (
 					spTrCount.value = v[1] as integer
 					spTrGap.value = v[2] as float
-					spTrJitter.value = v[3] as float
-					spTrStart.value = v[4] as float
-					spTrSide.value = v[5] as float
-					spTrSideRand.value = v[6] as float
-					spTrSeed.value = v[7] as integer
-					rbTrMode.state = v[8] as integer
+					trSeed = v[3] as integer
+					cbTrOn.checked = v[4] == "1"
 				)
 			)
 			t = MaxCarRig_UI.rawProp sp "MaxCarRig_trafficCars"
@@ -4842,6 +4833,16 @@ ca.metre = units.decodeValue "1m"
 		)
 
 		-- Make or clear traffic on spline sp with its saved settings (the rig's own traffic panel asks for this).
+		-- Instances on sp from the settings shown: off (or no ticked car) clears them. Returns #(count, message).
+		fn trMake sp = (
+			local srcs = #(), n
+			for i in (mlbTrCars.selection as array) where i <= trCars.count do append srcs trCars[i]
+			if not cbTrOn.checked or srcs.count == 0 then (
+				n = clearTraffic sp
+				#(0, (if n > 0 then n as string + " instances taken off " + sp.name else "Instances are off on " + sp.name))
+			)
+			else makeTraffic sp srcs spTrCount.value spTrGap.value (spTrGap.value * 0.5) spTrGap.value 0.0 0.0 trSeed 2
+		)
 		fn runFor sp action = (
 			local k, srcs = #(), hs, res, n
 			if not isValidNode sp do return undefined
@@ -4858,8 +4859,7 @@ ca.metre = units.decodeValue "1m"
 				undo "Clear Car Rig traffic" on (n = clearTraffic sp)
 				MaxCarRig_UI.say (n as string + " copies taken off " + sp.name + ".") title:"Car Rig traffic"
 			) else (
-				for i in (mlbTrCars.selection as array) where i <= trCars.count do append srcs trCars[i]
-				res = makeTraffic sp srcs spTrCount.value spTrGap.value spTrJitter.value spTrStart.value spTrSide.value spTrSideRand.value spTrSeed.value rbTrMode.state
+				res = trMake sp
 				MaxCarRig_UI.say res[2] title:"Car Rig traffic"
 			)
 			showCount()
@@ -4871,24 +4871,43 @@ ca.metre = units.decodeValue "1m"
 		on btnTrAdd pressed do doTrAdd()
 		on pbTrPick picked o do doTrPick o
 		on btnTrClear pressed do doClear()
+		on cbTrOn changed st do pyTrSet #on st
 
 		-- Actions: the handlers above call these, and so does the PySide panel (CarRigUI.py).
 		fn doMake = (
 			local sp = curPath(), srcs = #(), res
 			fillTraffic()
 			sp = curPath()
-			for i in (mlbTrCars.selection as array) where i <= trCars.count do append srcs trCars[i]
-			if sp != undefined do saveSettings sp
-			res = makeTraffic sp srcs spTrCount.value spTrGap.value spTrJitter.value spTrStart.value spTrSide.value spTrSideRand.value spTrSeed.value rbTrMode.state
-			showCount()
-			MaxCarRig_UI.say res[2] title:"Car Rig traffic"
+			if sp == undefined then MaxCarRig_UI.say "Pick a spline first." title:"Car Rig traffic"
+			else (
+				saveSettings sp
+				res = trMake sp
+				showCount()
+				MaxCarRig_UI.say res[2] title:"Car Rig traffic"
+			)
 		)
 		fn doClear = (
 			local sp = curPath(), n
 			if sp != undefined do (
 				undo "Clear Car Rig traffic" on (n = clearTraffic sp)
 				showCount()
-				MaxCarRig_UI.say (n as string + " copies taken off " + sp.name + ".") title:"Car Rig traffic"
+				MaxCarRig_UI.say (n as string + " instances taken off " + sp.name + ".") title:"Car Rig traffic"
+			)
+		)
+		-- The panel's settings: each change is kept on the spline at once, so Build uses it.
+		fn pyTrSet key v = (
+			case key of (
+				#on: cbTrOn.checked = v
+				#count: spTrCount.value = v
+				#gap: spTrGap.value = v
+			)
+			if curPath() != undefined do (
+				saveSettings (curPath())
+				-- Turning the mode off takes the instances away straight off; on waits for Update or Build.
+				if key == #on and not v do (
+					undo "Clear Car Rig traffic" on clearTraffic (curPath())
+					showCount()
+				)
 			)
 		)
 		-- The panel's car ticks (car numbers in the list above) and spline pick.
@@ -4920,20 +4939,20 @@ ca.metre = units.decodeValue "1m"
 		-- Shuffle give the copies new places too). Returns #(copies made, message), or undefined when sp has no
 		-- traffic set (Copies 0, or no ticked car built).
 		fn makeFor sp reseed = (
-			local srcs = #(), hs, k
+			local hs, k
 			if not isValidNode sp or MaxCarRig_UI.rawProp sp "MaxCarRig_traffic" == undefined do return undefined
 			fillTraffic()
 			k = findItem trPaths sp
 			if k == 0 do return undefined
 			ddTrPath.selection = k
 			loadSettings sp
-			for i in (mlbTrCars.selection as array) where i <= trCars.count do append srcs trCars[i]
-			if spTrCount.value == 0 or srcs.count == 0 do return undefined
-			if reseed do (
-				spTrSeed.value = random 1 99999
+			-- Off with nothing to clear: nothing to do.
+			if not cbTrOn.checked and (copiesOn sp).count == 0 do return undefined
+			if reseed and cbTrOn.checked do (
+				trSeed = random 1 99999
 				saveSettings sp
 			)
-			makeTraffic sp srcs spTrCount.value spTrGap.value spTrJitter.value spTrStart.value spTrSide.value spTrSideRand.value spTrSeed.value rbTrMode.state
+			trMake sp
 		)
 		-- Every listed path with traffic set: run after Build, Random starts and Shuffle. Returns a line per path.
 		fn makeAll reseed = (
@@ -4953,9 +4972,7 @@ ca.metre = units.decodeValue "1m"
 			s += "],\"path\":" + ddTrPath.selection as string + ",\"cars\":["
 			for i = 1 to trCars.count do s += (if i > 1 then "," else "") + MaxCarRig_UI.jsStr (if isValidNode trCars[i] then trCars[i].name else "-")
 			s += "],\"ticked\":" + MaxCarRig_UI.jsInts sel + ",\"count\":" + spTrCount.value as string + ",\"gap\":" + MaxCarRig_UI.jsNum spTrGap.value + \
-				",\"jitter\":" + MaxCarRig_UI.jsNum spTrJitter.value + ",\"start\":" + MaxCarRig_UI.jsNum spTrStart.value + \
-				",\"side\":" + MaxCarRig_UI.jsNum spTrSide.value + ",\"sideRand\":" + MaxCarRig_UI.jsNum spTrSideRand.value + \
-				",\"seed\":" + spTrSeed.value as string + ",\"mode\":" + rbTrMode.state as string + \
+				",\"on\":" + MaxCarRig_UI.jsBool cbTrOn.checked + \
 				",\"copies\":" + (if sp == undefined then "0" else (copiesOn sp).count as string) + ",\"label\":" + MaxCarRig_UI.jsStr lblTr.text + "}"
 			s
 		)
@@ -5254,7 +5271,7 @@ ca.metre = units.decodeValue "1m"
 			local t0, tAll, mv, rigs, root, ca, ci, msg, good, samples, made, bodies, col, ids, parts
 			local hidList, prox, wheels, grounds, path, body, z0, z1, oldRoot, oldMode, newMode, res, picked, cs, bakedBefore, bakedAfter, bakedCopy, live
 			local skip, nSurf, nPaths, nw, helpers, h, nLeft, nHelp, nHid, found, keepRange, keepFrom, keepTo, keepReplace, redrawOn, redrawOff, steps0, n0, built, sel, used, wasSlider, held = false, cars, keepMode, runRes, pk, keyEnd
-			local offs1, offs2, gapOk, nCopy
+			local offs1, offs2, gapOk, nCopy, oldPaths, nA, nB
 			nPass = 0
 			nWarn = 0
 			nFail = 0
@@ -5651,6 +5668,28 @@ ca.metre = units.decodeValue "1m"
 						nw = 0
 						for o in objects where getUserProp o "MaxCarRig_copyPart" == true do nw += 1
 						tCheck "Clear traffic" ((MaxCarRig_Traffic.copiesOn path).count == 0 and nw == 0) (nw as string + " copied objects left")
+
+						-- Instances as a mode on the spline, the way Build and Random starts run it: on, Number 3, Offset 8 m,
+						-- this car ticked. makeAll false (Build) makes them; makeAll true (Random starts) moves them; off clears.
+						oldPaths = MaxCarRig_UI.pathList
+						if findItem MaxCarRig_UI.pathList path == 0 do MaxCarRig_UI.pathList = MaxCarRig_UI.pathList + #(path)
+						setUserProp path "MaxCarRig_traffic" "t3|8.0|7|1"
+						setUserProp path "MaxCarRig_trafficCars" (MaxCarRig_UI.handlesText #(MaxCarRig_Traffic.bodyOf root))
+						MaxCarRig_Traffic.makeAll false
+						cs = MaxCarRig_Traffic.copiesOn path
+						nA = cs.count
+						offs1 = sort (for rr in cs collect (MaxCarRig_UI.rigParams rr).offFwd)
+						tCheck "Instances made by Build" (nA >= 1 and nA <= 3) (nA as string + " instances on " + path.name)
+						MaxCarRig_Traffic.makeAll true
+						cs = MaxCarRig_Traffic.copiesOn path
+						nB = cs.count
+						offs2 = sort (for rr in cs collect (MaxCarRig_UI.rigParams rr).offFwd)
+						tCheck "Instances moved by Random starts" (nB >= 1 and offs1 as string != offs2 as string) \
+							(nB as string + " instances; seed now " + MaxCarRig_UI.rawProp path "MaxCarRig_traffic")
+						setUserProp path "MaxCarRig_traffic" "t3|8.0|7|0"
+						MaxCarRig_Traffic.makeAll false
+						tCheck "Instances off clears them" ((MaxCarRig_Traffic.copiesOn path).count == 0) ""
+						MaxCarRig_UI.pathList = oldPaths
 					)
 				) catch (tFail "Traffic" (getCurrentException()))
 

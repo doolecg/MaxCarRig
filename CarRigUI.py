@@ -986,72 +986,49 @@ class CarRigPanel(QtWidgets.QWidget):
         return sec
 
     def _traffic(self, sec):
-        """Traffic sits in Paths: instanced copies of built cars along one spline (the same settings are on each
-        rig's Car Rig modifier, under traffic on this spline)."""
+        """Instances sit in Paths, as a mode of the path picked above (like a scatter along a spline): on or off,
+        a number, an offset, and the rigged cars to pick from at random. The same settings are on each rig's Car Rig
+        modifier (instances on this spline)."""
         row = QtWidgets.QHBoxLayout()
-        self.lbl_tr_title = title = QtWidgets.QLabel("Traffic")
-        title.setObjectName("sectionTitle")
-        row.addWidget(title)
+        self.cb_tr_on = checkbox("Instances", "Fills the path picked above with instanced copies of the ticked "
+                                 "rigged cars. Build, Random starts and Shuffle update them. Untick to take them off.")
+        self.cb_tr_on.clicked.connect(lambda st: self.act("MaxCarRig_Traffic.pyTrSet #on %s" % mxb(st)))
+        row.addWidget(self.cb_tr_on)
+        self.lbl_tr_title = label("")
+        row.addWidget(self.lbl_tr_title)
         row.addStretch(1)
         self.lbl_traffic = label("")
         row.addWidget(self.lbl_traffic)
-        sec.lay.addSpacing(px(6))
+        sec.lay.addSpacing(px(4))
         sec.lay.addLayout(row)
-        hint = label("Instanced copies of built cars along the path picked above. Tick the cars to use: each copy is a "
-                     "random one of them. Build, Random starts and Shuffle make them too; Copies 0 means none.")
-        hint.setWordWrap(True)
-        sec.lay.addWidget(hint)
+        self.tr_body = QtWidgets.QWidget()
+        lay = QtWidgets.QVBoxLayout(self.tr_body)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(px(6))
         self.tr_cars = QtWidgets.QListWidget()
-        self.tr_cars.setToolTip("Tick the built cars that go on this spline.")
+        self.tr_cars.setToolTip("Tick the rigged cars to use. Each instance is a random one of them.")
         self.tr_cars.itemChanged.connect(self.tick_traffic)
-        sec.lay.addWidget(self.tr_cars)
-        grid = QtWidgets.QGridLayout()
-        grid.setHorizontalSpacing(px(8))
-        grid.setVerticalSpacing(px(4))
+        lay.addWidget(self.tr_cars)
+        row = QtWidgets.QHBoxLayout()
+        row.setSpacing(px(8))
         self.sp_tr = {}
-        fields = (("spTrCount", "count", "Copies", 0, 500, 0, "", "Most copies on this path (0: no traffic). Fewer "
-                   "are made if the path fills up first."),
-                  ("spTrGap", "gap", "Spacing", 1, 10000, 1, "m", "Distance from one car's front to the next car's "
-                   "front."),
-                  ("spTrJitter", "jitter", "Random gap", 0, 10000, 1, "m", "Up to this much extra space is added to "
-                   "each gap at random."),
-                  ("spTrStart", "start", "Start offset", 0, 100000, 1, "m", "How far along the spline the first copy "
-                   "sits."),
-                  ("spTrSide", "side", "Side", -1000, 1000, 2, "m", "Moves every copy off the spline (left is plus), "
-                   "for another lane."),
-                  ("spTrSideRand", "sideRand", "Random side", 0, 1000, 2, "m", "Each copy moves up to this far either "
-                   "way at random."),
-                  ("spTrSeed", "seed", "Seed", 0, 99999, 0, "", "Another number gives another random mix and spacing. "
-                   "The same number gives the same traffic again."))
-        for i, (control, key, text, lo, hi, dec, suffix, tip) in enumerate(fields):
+        for key, text, lo, hi, dec, suffix, tip in (
+                ("count", "Number", 1, 500, 0, "", "How many cars on this path. Fewer are made if the path fills up."),
+                ("gap", "Offset", 1, 10000, 1, "m", "The gap from one car's front to the next. Each gap also gets up "
+                 "to half as much again at random, so it looks natural.")):
             w = spin(lo, hi, dec, suffix, tip)
-            w.editingFinished.connect(lambda c=control, k=key: self.set_traffic(c, k))
+            w.editingFinished.connect(lambda k=key: self.set_traffic(k))
             self.sp_tr[key] = w
-            r, col = divmod(i, 3)
-            grid.addWidget(label(text, "small"), r * 2, col)
-            grid.addWidget(w, r * 2 + 1, col)
-            grid.setColumnStretch(col, 1)
-        sec.lay.addLayout(grid)
-        row = QtWidgets.QHBoxLayout()
-        row.addWidget(label("Rig as"))
-        self.seg_tr_mode = Segmented(["Simple", "Body", "Same"], ["Spline only: the lightest.",
-                                                                  "One BOTTOM on the ground.",
-                                                                  "The same mode as the car copied."])
-        self.seg_tr_mode.changed.connect(lambda i: self.act("MaxCarRig_Traffic.rbTrMode.state = %d" % i))
-        row.addWidget(self.seg_tr_mode)
-        row.addStretch(1)
-        sec.lay.addLayout(row)
-        row = QtWidgets.QHBoxLayout()
-        row.setSpacing(px(6))
-        row.addWidget(button("Make copies", "Takes off this spline's old copies and makes new ones from these settings.",
+            row.addWidget(label(text))
+            row.addWidget(w, 1)
+        row.addWidget(button("Update", "Makes this path's instances again now (Build does it too).",
                              lambda: self.act("MaxCarRig_Traffic.doMake()"), primary=True), 1)
-        row.addWidget(button("Clear copies", "Takes every copy off this spline. The cars you copied are not touched.",
-                             lambda: self.act("MaxCarRig_Traffic.doClear()")), 1)
-        sec.lay.addLayout(row)
+        lay.addLayout(row)
+        sec.lay.addWidget(self.tr_body)
 
     def tr_body_enabled(self, ok):
-        for w in [self.tr_cars, self.seg_tr_mode] + list(self.sp_tr.values()):
-            w.setEnabled(ok)
+        self.cb_tr_on.setEnabled(ok)
+        self.tr_body.setEnabled(ok)
         if not ok:
             self.lbl_traffic.setText("Traffic didn't start: Testing > Log has the reason")
 
@@ -1072,20 +1049,21 @@ class CarRigPanel(QtWidgets.QWidget):
         ids = [i + 1 for i in range(self.tr_cars.count()) if self.tr_cars.item(i).checkState() == Qt.Checked]
         self.later("MaxCarRig_Traffic.pyTrCars %s" % mx_ints(ids))
 
-    def set_traffic(self, control, key):
+    def set_traffic(self, key):
         if self._updating:
             return
         tr = self.state.get("traffic")
         v = self.sp_tr[key].value()
         if tr is None or abs(float(tr[key]) - v) < 1e-6:
             return
-        whole = control in ("spTrCount", "spTrSeed")
-        self.act("MaxCarRig_Traffic.%s.value = (%s)" % (control, int(v) if whole else v))
+        self.act("MaxCarRig_Traffic.pyTrSet #%s (%s)" % (key, int(v) if key == "count" else v))
 
     def show_traffic(self, tr):
         names = tr["paths"]
         k = tr["path"]
-        self.lbl_tr_title.setText("Traffic on " + names[k - 1] if 1 <= k <= len(names) else "Traffic")
+        self.lbl_tr_title.setText("on " + names[k - 1] if 1 <= k <= len(names) else "")
+        self.cb_tr_on.setChecked(tr["on"])
+        self.tr_body.setVisible(tr["on"])
         # The Paths list shows the path Traffic is on when nothing is picked there yet.
         if self.paths.currentItem() is None and 1 <= k <= self.paths.topLevelItemCount():
             self.paths.blockSignals(True)
@@ -1106,8 +1084,7 @@ class CarRigPanel(QtWidgets.QWidget):
         self.tr_cars.setFixedHeight(rows * max(self.tr_cars.sizeHintForRow(0), px(22)) + px(8))
         for key, w in self.sp_tr.items():
             set_spin(w, tr[key])
-        self.seg_tr_mode.set_value(tr["mode"])
-        self.lbl_traffic.setText("%d cop%s" % (tr["copies"], "y" if tr["copies"] == 1 else "ies") if tr["copies"] else "")
+        self.lbl_traffic.setText("%d instance%s" % (tr["copies"], "" if tr["copies"] == 1 else "s") if tr["copies"] else "")
 
     def _masks(self):
         sec = Section("Render masks", "masks", self.settings, folded=True, tone="output")

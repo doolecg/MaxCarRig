@@ -3,7 +3,7 @@
 Traffic, and quicker ground changes. Scenes rigged with 1.0.x keep working.
 
 ## New
-- **Traffic.** Click a path in the Paths list and its traffic settings show underneath; the same settings are on every rig's Car Rig modifier (traffic on this spline). Tick which built cars can go on it, set how many copies (0 for none), the spacing and a random extra gap, a start offset, a side offset with a random spread, and a seed. Each copy is a random pick from the ticked cars and gets its own rig with that car's settings and keys. Copies share their car's meshes, so the scene stays light. Build makes the traffic on every path that has some set, and Random starts and Shuffle give the copies new places. Make copies and Clear copies do one path by hand. Copies sit on a `<spline>_Traffic` layer and don't clutter the Cars list.
+- **Instances on paths.** A mode on each path, like a scatter along a spline: tick Instances, tick which built cars it can use, set Number and Offset. Each copy is a random pick from the ticked cars with its own rig, and copies share their car's meshes so the scene stays light. Build makes them on every path that has them on, Random starts and Shuffle move them, and Update redoes one path. The same controls are on every rig's Car Rig modifier. Copies sit on a `<spline>_Traffic` layer and stay out of the Cars list.
 - **Make BOTTOM.** Edit rig and the rig's ground and spline panel can make a new BOTTOM under the car and use it straight away. Move it, then press Update rig from helpers. Pick BOTTOM still takes one you placed yourself.
 - **Build bar fixed at the bottom.** Mode, Build, Refresh, Remove, Own layers, Proxies and Fast preview stay at the bottom of the panel, whatever you scroll or fold.
 - **Coloured section bars.** Each section's title bar has a muted colour for its job: blue for cars and paths, ochre for ground and options, green for presets and editing, rust for masks and baking.
@@ -12,7 +12,7 @@ Traffic, and quicker ground changes. Scenes rigged with 1.0.x keep working.
 - **Ground changes without a rebuild.** Adding or removing a rig's ground now swaps it in place instead of rebuilding the rig, so it takes a moment instead of seconds. Select rig rectangles along with the new ground in Edit rig to add it to several rigs at once.
 
 ## Tests
-- The self-test now checks Refresh ground (on the test scene it makes the speed bump taller first and checks the tyres still meet it), taking a ground off and on without a rebuild, and Traffic: copies are instances, keep their spacing, stay out of the Cars list, come out the same with the same seed, and clear cleanly.
+- The self-test now checks Refresh ground (on the test scene it makes the speed bump taller first and checks the tyres still meet it), taking a ground off and on without a rebuild, and Instances: copies are instances, keep their spacing, stay out of the Cars list, come out the same with the same seed, clear cleanly, get made by Build, move with Random starts, and go when the mode is turned off.
 
 ## Known limits
 - On a spline with open ends, copies that reach the end stop there, on top of each other. Use a closed spline for traffic that never stops, or keep the run short.

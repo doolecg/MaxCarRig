@@ -63,7 +63,7 @@ The panel docks left or right of the viewports or floats, and remembers where yo
 | --- | --- |
 | Cars | Detect, Add selected, and the car table: colour, Matte ID, speed and status. Click a car to see its parts. Drag a part onto another part or car to swap. Double-click selects it in the scene. Ctrl+click and Shift+click pick several cars. BOTTOM Pick and Make set where a car meets the ground. |
 | Selected car | Rig colour, Matte ID, speed (km/h, mph or m/s) and how many frames the run lasts. |
-| Paths | Every path with its length and the cars on it. Add, remove or find paths, Place cars, Random starts and Shuffle. Traffic fills a spline with instanced copies of built cars: tick the cars, set copies, spacing, random gap, start and side offsets and a seed. |
+| Paths | Every path with its length and the cars on it. Add, remove or find paths, Place cars, Random starts and Shuffle. Instances mode fills a spline with copies of built cars: tick the cars, set Number and Offset. |
 | Ground | Include list (only these are ground) or Exclude list (everything else is), and how far above the path the ground rays start. |
 | Options | Wheel centre, which way the car faces, look ahead, max steer and bank. |
 | Build | Rig mode, Build, Refresh and Remove (for every car when All cars is ticked), Own layers, Proxies and Fast preview. |
