@@ -3,7 +3,7 @@
 Traffic, and quicker ground changes. Scenes rigged with 1.0.x keep working.
 
 ## New
-- **Instances on paths.** A mode on each path, like a scatter along a spline: tick Instances, tick which built cars it can use, set Number and Offset. Each copy is a random pick from the ticked cars with its own rig, and copies share their car's meshes so the scene stays light. Build makes them on every path that has them on, Random starts and Shuffle move them, and Update redoes one path. The same controls are on every rig's Car Rig modifier. Copies sit on a `<spline>_Traffic` layer and stay out of the Cars list.
+- **Instances on paths.** A mode on each path, like a scatter along a spline: tick Instances, tick which built cars it can use, set Number and Offset. Each copy is a random pick from the ticked cars with its own rig; a grouped car comes over as the same group, and copies share their car's meshes so the scene stays light. Build makes them on every path that has them on, Random starts and Shuffle move them, and Update redoes one path. The same controls are on every rig's Car Rig modifier. Copies sit on a `<spline>_Traffic` layer and stay out of the Cars list.
 - **Make BOTTOM.** Edit rig and the rig's ground and spline panel can make a new BOTTOM under the car and use it straight away. Move it, then press Update rig from helpers. Pick BOTTOM still takes one you placed yourself.
 - **Build bar fixed at the bottom.** Mode, Build, Refresh, Remove, Own layers, Proxies and Fast preview stay at the bottom of the panel, whatever you scroll or fold.
 - **Coloured section bars.** Each section's title bar has a muted colour for its job: blue for cars and paths, ochre for ground and options, green for presets and editing, rust for masks and baking.

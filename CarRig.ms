@@ -1395,7 +1395,7 @@ buttonText:"SCR"
 
 		local toolVersion = "1.1.0"
 		-- The test build within a version, so a log or the About panel says exactly which file is loaded.
-		local toolBuild = "beta11"
+		local toolBuild = "beta12"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (
@@ -3950,7 +3950,7 @@ ca.metre = units.decodeValue "1m"
 				moved += 1
 			)
 			if withStarts do r = randomStarts todo
-			if MaxCarRig_Traffic != undefined and MaxCarRig_Traffic.open do MaxCarRig_Traffic.makeAll withStarts
+			if MaxCarRig_Traffic != undefined do try (MaxCarRig_Traffic.makeAll withStarts) catch (logLine ("Traffic with Shuffle failed: " + getCurrentException()))
 			syncScene()
 			if todo.count == 0 then msg = "No cars to place. Built cars are only moved with Built rigs too ticked."
 			else (
@@ -4177,10 +4177,10 @@ ca.metre = units.decodeValue "1m"
 				if builtNow.count > 0 then select builtNow else say (msg + "\nLog: " + logPath) title:"Car Rig"
 			)
 			-- Traffic set on the paths is made with the build.
-			if MaxCarRig_Traffic != undefined and MaxCarRig_Traffic.open do (
+			if MaxCarRig_Traffic != undefined do try (
 				msg = MaxCarRig_Traffic.makeAll false
 				if msg != "" do logLine ("Traffic with Build:" + substituteString msg "\n" " | ")
-			)
+			) catch (logLine ("Traffic with Build failed: " + getCurrentException()))
 		)
 		fn doRefresh = (
 			local root = (for o in selection where getUserProp o "MaxCarRig" == true collect o)[1], all
@@ -4211,7 +4211,7 @@ ca.metre = units.decodeValue "1m"
 			else (
 				undo "Random start points" on (r = randomStarts cs)
 				-- Traffic copies get new places too (a new seed on each path with traffic).
-				if MaxCarRig_Traffic != undefined and MaxCarRig_Traffic.open do MaxCarRig_Traffic.makeAll true
+				if MaxCarRig_Traffic != undefined do try (MaxCarRig_Traffic.makeAll true) catch (logLine ("Traffic with Random starts failed: " + getCurrentException()))
 				syncScene()
 				say (r[1] as string + " car(s) given a random start point. Built rigs move now; the rest when built." + \
 					(if r[2] > 0 then ("\n" + r[2] as string + " car(s) have no spline yet: give them one first (Paths, or their Spline part).") else "") + \
@@ -4278,14 +4278,23 @@ ca.metre = units.decodeValue "1m"
 			s = substituteString s "\t" " "
 			"\"" + s + "\""
 		)
-		fn jsNum v = formattedPrint (v as float) format:".4f"
+		-- Numbers for the panel's JSON: undefined, nan or infinity would make the whole state unreadable.
+		fn jsNum v = (
+			local f = try (v as float) catch (undefined)
+			if not isKindOf f Float or f != f or abs f > 1e30 do f = 0.0
+			formattedPrint f format:".4f"
+		)
+		fn jsInt v = (
+			local n = try (v as integer) catch (undefined)
+			if isKindOf n Integer then n as string else "0"
+		)
 		fn jsBool b = if b == true then "true" else "false"
 		fn jsInts a = (
 			local s = "["
 			for i = 1 to a.count do s += (if i > 1 then "," else "") + (a[i] as integer) as string
 			s + "]"
 		)
-		local trafficLogged = false, trafficWaits = 0
+		local trafficLogged = false
 		fn pyState = (
 			global MaxCarRig_editRoot
 			local s, e, sl, miss, spd, rigs = 0, p = chosen(), m = units.decodeValue "1m", nm, col, fr, cnt
@@ -4301,13 +4310,13 @@ ca.metre = units.decodeValue "1m"
 				for k = 1 to 7 do nm += (if k > 1 then "," else "") + jsStr (if isValidNode sl[k] then sl[k].name else "")
 				nm += "]"
 				spd = carSpeed c
-				col = e[4]
+				col = if isKindOf e[4] Color then e[4] else (color 210 200 185)
 				fr = carFrames c
 				s += (if c > 1 then "," else "") + "{\"slots\":" + nm + \
 					",\"status\":" + jsStr e[2] + ",\"built\":" + jsBool (isBuilt c) + ",\"objects\":" + e[3].count as string + \
-					",\"colour\":" + jsInts #(col.r, col.g, col.b) + ",\"id\":" + e[5] as string + \
-					",\"speed\":" + (if spd == undefined then "0" else jsNum spd[1]) + ",\"unit\":" + (if spd == undefined then "0" else spd[2] as string) + \
-					",\"frames\":" + fr as string + ",\"missing\":" + miss.count as string + \
+					",\"colour\":" + jsInts #(col.r, col.g, col.b) + ",\"id\":" + jsInt e[5] + \
+					",\"speed\":" + (if spd == undefined then "0" else jsNum spd[1]) + ",\"unit\":" + (if spd == undefined then "0" else jsInt spd[2]) + \
+					",\"frames\":" + jsInt fr + ",\"missing\":" + miss.count as string + \
 					",\"rig\":" + jsStr (if isValidNode e[6] then e[6].name else "") + "}"
 			)
 			s += "],\"picks\":" + jsInts picks + ",\"chosen\":" + (if p == undefined then "[]" else jsInts p)
@@ -4345,11 +4354,9 @@ ca.metre = units.decodeValue "1m"
 					",\"z\":" + jsNum MaxCarRig_Change.spOffZ.value + "}"
 			)
 			-- A Traffic failure must never cost the panel the rest of the state; it goes to the log once.
-			if MaxCarRig_Traffic == undefined or not MaxCarRig_Traffic.open then (
-				-- The panel can ask once while the tool is still opening; only a panel still shut after a few asks is logged.
-				trafficWaits += 1
-				if trafficWaits == 6 and not trafficLogged do (logLine "Traffic panel is not open in the tool, so the panel can't show it."; trafficLogged = true)
-			) else try (
+			-- Traffic is read whatever its .open says: in Max 2026 it read false in the hidden window while its
+			-- functions and controls worked (the self-test used them), and that hid Instances from the panel.
+			if MaxCarRig_Traffic != undefined do try (
 				MaxCarRig_Traffic.fillTraffic()
 				s += ",\"traffic\":" + MaxCarRig_Traffic.pyTrState()
 			) catch (
@@ -4728,16 +4735,14 @@ ca.metre = units.decodeValue "1m"
 				k = findItem cSrc parts[i]
 				append clones (if k > 0 and k <= one.count then one[k] else undefined)
 			)
-			-- A group head is only a box that holds its group: its part gets a plain Dummy, and the cloned head is
-			-- deleted at the end once nothing hangs off it. So are any clones Max added that aren't parts.
+			-- Groups come over whole: a group head is cloned like any part, so each copy is the same group as the car.
+			-- Only clones Max added that aren't parts (rig helpers, proxies) are spare and go at the end.
 			spare = for j = 1 to one.count where findItem clones one[j] == 0 collect one[j]
-			for i = 1 to parts.count do (
-				if clones[i] == undefined then (clones[i] = instance parts[i]; append made clones[i])
-				else if isGroupHead clones[i] do (append spare clones[i]; clones[i] = Dummy name:(uniqueName parts[i].name) boxsize:[1, 1, 1]; append made clones[i])
-			)
+			for i = 1 to parts.count where clones[i] == undefined do (clones[i] = instance parts[i]; append made clones[i])
 			try (
-				-- Each copy part: no rig notes from the original, out of any group, at rest, linked as before the rig.
-				with animate off for i = 1 to clones.count do (
+				-- Each copy part: no rig notes from the original, linked and grouped as the car was before the rig,
+				-- at rest.
+				for i = 1 to clones.count do (
 					c = clones[i]
 					buf = getUserPropBuffer c
 					keepLines = ""
@@ -4745,9 +4750,6 @@ ca.metre = units.decodeValue "1m"
 					setUserPropBuffer c keepLines
 					setUserProp c "MaxCarRig_copyPart" true
 					c.isHidden = false
-					c.parent = undefined
-					if isGroupMember c do setGroupMember c false
-					c.transform = rest[i]
 				)
 				step = "linking parts"
 				for i = 1 to clones.count do (
@@ -4755,11 +4757,17 @@ ca.metre = units.decodeValue "1m"
 					op = getUserProp p "MaxCarRig_oldParent"
 					op = if op == undefined then p.parent else (if op == 0 then undefined else maxOps.getNodeByHandle op)
 					k = if op == undefined then 0 else findItem parts op
-					if k > 0 do clones[i].parent = clones[k]
+					if k > 0 then (if clones[i].parent != clones[k] do clones[i].parent = clones[k])
+					else if clones[i].parent != undefined do clones[i].parent = undefined
 				)
+				for i = 1 to clones.count where isValidNode clones[i] and isGroupMember clones[i] and \
+					(clones[i].parent == undefined or not isGroupHead clones[i].parent) do try (setGroupMember clones[i] false) catch ()
+				-- Max deletes a group head that has lost every member: a part that went that way becomes a plain Dummy.
+				for i = 1 to clones.count where not isValidNode clones[i] do (clones[i] = Dummy name:(uniqueName parts[i].name) boxsize:[1, 1, 1]; append made clones[i])
+				with animate off for i = 1 to clones.count do clones[i].transform = rest[i]
 				step = "tidying spare clones"
 				-- Max deletes a group head by itself once its last member leaves, so a spare can already be gone
-				-- (beta8: "Child array for deleted node"). Each one is tried on its own; kept parts were unlinked above.
+				-- (beta8: "Child array for deleted node"). Each one is tried on its own.
 				for n in spare do try (
 					if isValidNode n do (
 						if isGroupHead n do setGroupHead n false

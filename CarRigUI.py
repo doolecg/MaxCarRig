@@ -6,6 +6,7 @@ second and calls the same functions the classic buttons call (PART 9 of CarRig.m
 """
 import glob
 import json
+import re
 import os
 import tempfile
 import time
@@ -1051,7 +1052,7 @@ class CarRigPanel(QtWidgets.QWidget):
     def pick_traffic_path(self):
         self.lbl_status.setText("Pick a spline in a viewport. Right-click or Esc cancels.")
         self.act("(local o = pickObject filter:MaxCarRig_UI.shapeFilt; if isValidNode o do (MaxCarRig_UI.addPaths #(o); "
-                 "if MaxCarRig_Traffic.open do MaxCarRig_Traffic.doTrPick o))")
+                 "try (MaxCarRig_Traffic.doTrPick o) catch ()))")
         self.lbl_status.setText("Ready")
 
     def tick_traffic(self, _item):
@@ -1295,8 +1296,6 @@ class CarRigPanel(QtWidgets.QWidget):
             self.lbl_status.setText("Can't read the tool. Close this panel and press SCR again.")
             if self._failures == 1:
                 self.log_problem("reading the tool", e)
-            if self._failures >= 5:
-                self.timer.stop()
             return
         if raw == self._raw and not force:
             return
@@ -1306,13 +1305,16 @@ class CarRigPanel(QtWidgets.QWidget):
         try:
             self.state = json.loads(raw)
         except ValueError as e:
+            # MaxScript can print undefined, nan or 1.#INF where a number should be: read those as 0.
             self.log_problem("reading the state", e)
-            return
+            try:
+                self.state = json.loads(re.sub(r'(?<=[:\[,])\s*(undefined|-?nan(\(ind\))?|-?1\.#(INF|IND|QNAN)\d*|-?inf)\s*(?=[,\]}])',
+                                               "0", raw, flags=re.I))
+            except ValueError:
+                return
         self._updating = True
         try:
             self.show_state()
-        except Exception as e:
-            self.log_problem("showing the state", e)
         finally:
             self._updating = False
 
@@ -1334,6 +1336,19 @@ class CarRigPanel(QtWidgets.QWidget):
     # ---- showing the state --------------------------------------------------------------------------------
 
     def show_state(self):
+        # Each part is shown on its own: one bad value used to stop every part after it, so the Paths list and
+        # Instances stayed as they were when the panel opened. A failing part is logged and the rest still update.
+        s = self.state
+        unit = SHORT_UNITS.get(str(s.get("units", "")).lower(), s.get("units", ""))
+        for name, fn in (("header", self.show_header), ("cars", self.show_cars), ("selected car", self.show_selected),
+                         ("paths", self.show_paths), ("ground", lambda: self.show_ground(unit)),
+                         ("options", self.show_options), ("right panels", lambda: self.show_right(unit))):
+            try:
+                fn()
+            except Exception as e:
+                self.log_problem("showing " + name, e)
+
+    def show_header(self):
         s = self.state
         cars = s["cars"]
         self.dock.setWindowTitle("V1 Simple Car Rig " + s["version"])
@@ -1344,10 +1359,10 @@ class CarRigPanel(QtWidgets.QWidget):
         self.lbl_scene.setText(unit + " ·")
         self.lbl_range.setText("· %d–%d" % (s["start"], s["end"]))
         self.show_fps(int(s["fps"]))
-        self.show_cars()
-        self.show_selected()
-        self.show_paths()
-        self.show_ground(unit)
+
+    def show_options(self):
+        s = self.state
+        unit = SHORT_UNITS.get(s["units"].lower(), s["units"])
         simple = s["mode"] == 1
         self.sec_ground.body.setEnabled(not simple)
         self.sec_options.body.setEnabled(not simple)
@@ -1367,7 +1382,6 @@ class CarRigPanel(QtWidgets.QWidget):
         self.cb_fast.setChecked(s["fast"])
         self.cb_spread_built.setChecked(s["spreadBuilt"])
         self.cb_spread_gap.setChecked(s["spreadGap"])
-        self.show_right(unit)
 
     def show_right(self, unit):
         s = self.state
