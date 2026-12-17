@@ -22,7 +22,7 @@ category:"V1_Scripts"
 toolTip:"V1 - Simple Car Rig"
 buttonText:"SCR"
 (
-	global MaxCarRig_UI, MaxCarRig_Change, MaxCarRig_Matte, MaxCarRig_Bake, MaxCarRig_Test, MaxCarRig_About, MaxCarRig_Floater, MaxCarRig_Main
+	global MaxCarRig_UI, MaxCarRig_Change, MaxCarRig_Traffic, MaxCarRig_Matte, MaxCarRig_Bake, MaxCarRig_Test, MaxCarRig_About, MaxCarRig_Floater, MaxCarRig_Main
 
 	rollout MaxCarRig_UI "Cars" width:540
 	(
@@ -1192,8 +1192,13 @@ buttonText:"SCR"
 			rollout rChange "Car Rig: ground and spline"
 			(
 				fn isShape o = superClassOf o == Shape
+				-- Edited the road (made it longer, moved a kerb)? This reads the ground again, for every rig on it.
+				button btnGround "Refresh ground" width:140 height:28 \
+					tooltip:"Reads the ground again after you edit it, for this rig and every rig sharing its ground. Quick: nothing is rebuilt."
 				listbox lbGround "Ground" height:4
 				pickbutton pbAdd "Pick ground to add" width:140
+				button btnFind "Add ground under spline" width:140 \
+					tooltip:"Adds every object the spline runs over that is not ground yet (new road pieces, kerbs)."
 				button btnDel "Remove from list" width:140
 				button btnSurf "Add CAR SURFACE" width:140
 				pickbutton pbPath "Pick new spline" filter:isShape width:140
@@ -1225,6 +1230,8 @@ buttonText:"SCR"
 				on pbAdd picked o do ask #add #(o)
 				on btnDel pressed do if lbGround.selection > 0 do ask #remove lbGround.selection
 				on btnSurf pressed do ask #surface undefined
+				on btnGround pressed do ask #ground undefined
+				on btnFind pressed do ask #find undefined
 				on pbPath picked o do ask #path o
 				on btnUpdate pressed do ask #refresh undefined
 			)
@@ -1293,9 +1300,9 @@ buttonText:"SCR"
 
 		-- PART 4. Small helpers used by the tool (not by the rig scripts).
 
-		local toolVersion = "1.0.1"
+		local toolVersion = "1.1.0"
 		-- The test build within a version, so a log or the About panel says exactly which file is loaded.
-		local toolBuild = "release"
+		local toolBuild = "beta1"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (
@@ -1499,7 +1506,8 @@ buttonText:"SCR"
 		-- mode: 1 simple, 2 body, 3 per wheel. wheels: #(FL, FR, RL, RR), entries may be undefined.
 		-- Every local is declared at the top: Max 2026 throws "Bad free thunk" for locals
 		-- declared inside if/else blocks and then read in a for-loop.
-		fn buildRig cars path grounds bottom fwdIndex mode rayUp wheels usePivot lookAhead steerMax bank = (
+		-- bumps: the kerbs and bumps along the path if already found (Traffic builds many copies on one path).
+		fn buildRig cars path grounds bottom fwdIndex mode rayUp wheels usePivot lookAhead steerMax bank bumps:undefined = (
 			local picked, base, tm, inv, bb, carLen, carWid, carSize, wheelSize, root, m, ca, offs, lenText, suspH, psc, cw, rest, bankRest, b, tyreCyls = #(), later = #(), wb = 0.0, rearD = 0.0, rearC
 			-- The spline length is measured once here and written into the scripts: measuring it every frame
 			-- in every script was a large share of the playback cost. Rebuild the rig after editing the spline.
@@ -1542,7 +1550,7 @@ buttonText:"SCR"
 ca.metre = units.decodeValue "1m"
 			ca.pathHandle = path.handle
 			ca.wheelR = if picked.count > 0 then wheelRadius picked[1] else carSize * 0.06
-			b = findBumps path grounds
+			b = if bumps != undefined then bumps else findBumps path grounds
 			ca.bumpU = b[1]
 			ca.bumpH = b[2]
 			-- Progress runs 0 to 100 over the active time range on linear keys, so the speed is constant.
@@ -2259,40 +2267,21 @@ ca.metre = units.decodeValue "1m"
 		)
 
 		fn doGuide = say ( \
-			"1. Name your parts:\n" + \
-			"    BODY = the car body. The whole car can be one group, with the wheel groups inside it.\n" + \
-			"    FRONT_LEFT, FRONT_RIGHT, BACK_LEFT, BACK_RIGHT = the wheels (groups are fine)\n" + \
-			"    CAR PATH = the spline to drive along\n" + \
-			"    CAR SURFACE = the road or ground (CAR SURFACE001, CAR SURFACE Kerb... all count)\n" + \
-			"    Several cars: one prefix per car (RED_BODY, RED_FRONT_LEFT, RED_CAR_PATH) or one\n" + \
-			"    number per car (BODY_2, FRONT_LEFT_2, CAR_PATH_2).\n\n" + \
-			"2. Put each wheel's pivot in its centre:\n" + \
-			"    Hierarchy > Affect Pivot Only > Center to Object.\n\n" + \
-			"3. Press Detect. Every car not rigged yet is listed with its parts (and PATH splines\n" + \
-			"    go in the Paths list). Fix a part\n" + \
-			"    by dragging it onto another (they swap) or select it and Pick part.\n" + \
-			"    A car with no BODY name: select it and press Add selected.\n\n" + \
-			"4. Pick a mode. Per wheel follows kerbs and bumps best (cars without 4 wheels use Body).\n\n" + \
-			"5. Press Build (tick All cars to build every car). No spline? A straight 30 m one is made.\n" + \
-			"    No BOTTOM? It is made under the car. Set the real spline later on the rig.\n\n" + \
-			"6. Select the rig rectangle. Its Car Rig modifier has the settings:\n" + \
-			"    drive and speed: Progress, Path smoothing %, Set run from speed\n" + \
-			"    ground and spline: add or remove ground, Pick new spline, Show helpers\n" + \
-			"    wheels: Suspension, Collision detail, Lift smoothing\n" + \
-			"    corner slowdown: Slow on corners, Slow for kerbs and bumps\n" + \
-			"    camera: Add camera, Stabiliser, Keep horizon level\n\n" + \
-			"7. Fit the wheels: each tyre has an outline in the car's colour (..._CarRig_Tyre..). Move or\n" + \
-			"    resize it to hug the tyre, move BOTTOM if the car sits too high or low, then\n" + \
-			"    press Update rig from helpers (ground and spline panel).\n\n" + \
-			"8. Cameras: Add camera puts one behind the car. Move it anywhere; it rides with the car.\n\n" + \
-			"9. For smooth playback, press Bake a copy of the selected rig.\n" + \
-			"    The copy gets its own layer and the rig is hidden. Esc cancels.\n\n" + \
-			"10. To take the rig off, select it and press Remove. The car goes back\n" + \
-			"    to where it was before the rig; cameras stay.\n\n" + \
-			"11. Each car has a colour (its swatch in the list), and its rig is drawn in it. Change it\n" + \
-			"    with the colour box under Selected car. Render masks panel: MultiMatte with one ID for all cars or one per car;\n" + \
-			"    change one car's ID with ID. Reopening a scene lists its rigs again.\n\n" + \
-			"Something wrong? Press Open log and send the log.") title:("V1 Simple Car Rig " + toolVersion + " - Setup guide")
+			"How it works: the car follows a spline. Progress (0 to 100%) says how far along it is.\n" + \
+			"The rig looks down from the spline to find the ground. BOTTOM marks where the car touches it.\n\n" + \
+			"1. Name the parts: BODY, FRONT_LEFT, FRONT_RIGHT, BACK_LEFT, BACK_RIGHT.\n" + \
+			"    Several cars: one prefix each (CAR1_BODY, CAR2_BODY). Splines: PATH in the name.\n" + \
+			"    Ground: CAR SURFACE (optional; with none, whatever is under the paths is used).\n\n" + \
+			"2. Press Detect. Missing parts show in orange. Drag one part onto another to swap them.\n\n" + \
+			"3. Pick a mode: Simple (spline only), Body (sits on the ground) or Per wheel (rolls up kerbs).\n\n" + \
+			"4. Press Build (tick All cars for every car), then play.\n\n" + \
+			"5. Speed: select a car and type a speed under Selected car.\n\n" + \
+			"6. Edited the road? Select the rig and press Refresh ground. It is quick: nothing is rebuilt.\n\n" + \
+			"7. Traffic: pick a spline, tick built cars, set Copies and Spacing, press Make copies.\n" + \
+			"    Copies are instances, so they keep the scene light.\n\n" + \
+			"8. Everything else about one car is on its rig rectangle's Car Rig modifier.\n\n" + \
+			"9. For smooth playback or Vantage, bake.\n\n" + \
+			"Something wrong? Open the log and send it. The full guide is docs/guide.md.") title:("V1 Simple Car Rig " + toolVersion + " - Setup guide")
 
 		-- Every object named CAR SURFACE..., CAR SURFACE001, CAR SURFACE_02 and so on, plus everything inside them,
 		-- becomes the ground list (Include). Returns the named objects; an empty result leaves the list alone.
@@ -3104,7 +3093,8 @@ ca.metre = units.decodeValue "1m"
 		-- root) follows the new rig; one whose rig was removed can be built again.
 		fn syncScene = (
 			local rigs, cars, w, b, sp, sl, col, id, hit, ca, spd
-			rigs = for r in shapes where getUserProp r "MaxCarRig" == true and rawProp r "MaxCarRig_inCars" != undefined collect r
+			-- Traffic copies are never listed: they belong to their spline (Traffic panel), not the Cars list.
+			rigs = for r in shapes where getUserProp r "MaxCarRig" == true and rawProp r "MaxCarRig_inCars" != undefined and getUserProp r "MaxCarRig_copy" != true collect r
 			-- Every listed rig is drawn in its car's colour again, whatever reset it.
 			for e in carList where isValidNode e[6] do paintRig e[6] e[4]
 			for e in carList where e[6] != undefined and not isValidNode e[6] do (
@@ -3467,7 +3457,7 @@ ca.metre = units.decodeValue "1m"
 		-- Keep speed is on, the Progress keys are stretched to the new spline's length.
 		fn rebuildRig root path grounds newBottom:undefined newMode:undefined = (
 			local ca, saved, keep, cars, oldPath, bottom, wheels, mode, fwdIndex, usePivot, useLayer, newRoot, newCa, c, v
-			local edits = #(undefined, undefined, undefined, undefined), bottomLocal, loc, sc, k, cams = #(), col, mid
+			local edits = #(undefined, undefined, undefined, undefined), bottomLocal, loc, sc, k, cams = #(), col, mid, copyInfo
 			global MaxCarRig_grids, MaxCarRig_grids2, MaxCarRig_rayMemo, MaxCarRig_splines5, MaxCarRig_rigCAs
 			-- Another car is never ground (rigs from before 0.26 could have one, and it made Max loop).
 			grounds = for g in grounds where not inRig g collect g
@@ -3521,6 +3511,7 @@ ca.metre = units.decodeValue "1m"
 				)
 				-- The rig's colour and Matte ID carry over to the new rig.
 				col = root.wirecolor
+				copyInfo = #(getUserProp root "MaxCarRig_copy", getUserProp root "MaxCarRig_copyPath")
 				mid = getUserProp root "MaxCarRig_matteID"
 				undo "Refresh car rig" on (
 					try (
@@ -3553,6 +3544,11 @@ ca.metre = units.decodeValue "1m"
 						for e in cams where isValidNode e[1] do addCamera newRoot e[1] e[2] tgtTm:e[3]
 						paintRig newRoot col
 						if mid != undefined do setUserProp newRoot "MaxCarRig_matteID" mid
+						-- A traffic copy stays one (so Clear copies still finds it).
+						if copyInfo[1] == true do (
+							setUserProp newRoot "MaxCarRig_copy" true
+							setUserProp newRoot "MaxCarRig_copyPath" copyInfo[2]
+						)
 						watchRigs()
 						select newRoot
 						logLine ("  rebuilt: " + newRoot.name)
@@ -3575,14 +3571,105 @@ ca.metre = units.decodeValue "1m"
 		-- added without losing it. Each change rebuilds the rig at once (as Refresh does) with the new spline or
 		-- ground list.
 		fn rigGrounds r = for n in nodesFrom (rawProp r "MaxCarRig_inGrounds") where isValidNode n collect n
+
+		-- Changes a rig's ground without rebuilding it: each script that reads the ground (the rig root, and every
+		-- wheel's suspension in Per wheel mode) gets the new objects and its ground line rewritten, which also makes
+		-- it work the frame out again. With the same list it is Refresh ground: ray grids, remembered hits and the
+		-- kerbs along the path are read again, so an edited road (made longer, kerb moved) is picked up at once.
+		-- Returns false for rigs whose scripts predate this (they need a full Refresh).
+		fn setRigGrounds r grounds = (
+			local ctrls = #(), txt, a, b, gl, ca, bm, path, nOld, ok
+			global MaxCarRig_grids, MaxCarRig_grids2, MaxCarRig_rayMemo
+			-- Another rigged car is never ground (it made Max loop before 0.26).
+			grounds = for g in grounds where isValidNode g and not inRig g and getUserProp g "MaxCarRig" != true collect g
+			txt = (try (r.transform.controller.script) catch ("")) as string
+			if findString txt "local grounds = #(" != undefined do append ctrls r.transform.controller
+			for n in withDescendants #(r) where n != r and getUserProp n "MaxCarRig_helper" == true do (
+				txt = (try (n.position.controller.script) catch ("")) as string
+				if findString txt "local grounds = #(" != undefined do append ctrls n.position.controller
+			)
+			ok = ctrls.count > 0
+			if ok do (
+				gl = "local grounds = #("
+				for i = 1 to grounds.count do gl += (if i > 1 then ", " else "") + "g" + i as string
+				gl += ")"
+				-- Any failure leaves ok false and the caller rebuilds the rig, which makes every script afresh.
+				try (
+					for c in ctrls do (
+						txt = c.script
+						a = findString txt "local grounds = #("
+						b = findString (substring txt a -1) ")"
+						-- First with no ground at all, so the script never reads a variable that is being swapped.
+						c.script = (substring txt 1 (a - 1)) + "local grounds = #()" + (substring txt (a + b) -1)
+						nOld = 1
+						while c.VariableExists ("g" + nOld as string) do (
+							c.DeleteVariable ("g" + nOld as string)
+							nOld += 1
+						)
+						for i = 1 to grounds.count do c.AddNode ("g" + i as string) grounds[i]
+						c.script = (substring txt 1 (a - 1)) + gl + (substring txt (a + b) -1)
+					)
+				) catch (
+					ok = false
+					logLine ("Ground swap failed on " + r.name + ", rebuilding instead: " + getCurrentException())
+				)
+			)
+			if ok do (
+				setUserProp r "MaxCarRig_inGrounds" (handlesText grounds)
+				MaxCarRig_grids = undefined
+				MaxCarRig_grids2 = undefined
+				MaxCarRig_rayMemo = undefined
+				-- Kerbs along the path are only read with Slow for kerbs and bumps on (it is slow on long roads).
+				ca = rigParams r
+				path = (nodesFrom (rawProp r "MaxCarRig_inPath"))[1]
+				if ca != undefined and isValidNode path and (try (ca.kerbSlow) catch (false)) do (
+					bm = findBumps path grounds
+					ca.bumpU = bm[1]
+					ca.bumpH = bm[2]
+				)
+				watchRigs()
+				logLine ("Ground set without rebuild: " + r.name + ", " + ctrls.count as string + " scripts, grounds " + names grounds)
+			)
+			ok
+		)
+		-- Refresh ground: this rig and every other rig that shares one of its ground objects (one road edit
+		-- touches every car on it). Returns how many rigs were refreshed.
+		fn refreshGround r = (
+			local mine, n = 0, other, shared
+			mine = rigGrounds r
+			for o in shapes where getUserProp o "MaxCarRig" == true and rawProp o "MaxCarRig_inCars" != undefined do (
+				other = rigGrounds o
+				shared = o == r
+				for g in other where findItem mine g != 0 do shared = true
+				if shared and setRigGrounds o other do n += 1
+			)
+			redrawViews()
+			logLine ("Refresh ground from " + r.name + ": " + n as string + " rig(s)")
+			n
+		)
 		fn changeRig r path grounds newBottom:undefined newMode:undefined = (
 			global MaxCarRig_editRoot
 			local newRoot = rebuildRig r path grounds newBottom:newBottom newMode:newMode
 			if newRoot != undefined do MaxCarRig_editRoot = newRoot
 			showEditRig()
 		)
+		-- A new ground list for a rig: swapped in place when the rig's scripts allow it (quick, nothing rebuilt),
+		-- else the rig is rebuilt with it.
+		fn groundsTo r path grounds = (
+			global MaxCarRig_editRoot
+			local wasSel = r.isSelected
+			if path == (nodesFrom (rawProp r "MaxCarRig_inPath"))[1] and setRigGrounds r grounds then (
+				MaxCarRig_editRoot = r
+				showEditRig()
+				redrawViews()
+				-- The rig's own ground list (on its modifier) is filled when its panel opens.
+				if wasSel do (clearSelection(); select r)
+			)
+			else changeRig r path grounds
+		)
 		-- One change to a built rig. action: #add (arg = nodes; groups count as their meshes), #remove (arg = list
-		-- index), #surface (every CAR SURFACE object not yet in the list), #path (arg = the new spline).
+		-- index), #surface (every CAR SURFACE object not yet in the list), #find (what lies under the spline),
+		-- #ground (Refresh ground: read the ground again after editing it), #path (arg = the new spline).
 		fn doChange r action arg = (
 			local grounds, path, carAll, surfs, added = #(), wheels
 			if not isValidNode r then say "Select a rig first (the ..._CarRig rectangle)." title:"Car Rig"
@@ -3616,7 +3703,12 @@ ca.metre = units.decodeValue "1m"
 						surfs = for n in objects where matchPattern (tagOf n) pattern:"CAR_SURFACE*" or tagOf n == "SURFACE" collect n
 						added = for g in withDescendants surfs where geoFilt g and findItem grounds g == 0 collect g
 					)
-					#remove: if arg >= 1 and arg <= grounds.count do (deleteItem grounds arg; added = undefined)
+					#remove: if arg >= 1 and arg <= grounds.count do (deleteItem grounds arg; added = #(); groundsTo r path grounds)
+					#find: added = for g in (MaxCarRig_Test.findGroundUnder #(path) carAll) where findItem grounds g == 0 collect g
+					#ground: (
+						added = #()
+						say ("Ground read again on " + (refreshGround r) as string + " rig(s).") title:"Car Rig"
+					)
 					#path: (path = arg; added = undefined)
 					#bottom: (
 						added = #()
@@ -3625,11 +3717,12 @@ ca.metre = units.decodeValue "1m"
 						else changeRig r path grounds newBottom:arg
 					)
 				)
-				if action != #bottom do case of (
+				if action != #bottom and action != #remove and action != #ground do case of (
 					(added == undefined): changeRig r path grounds
-					(added.count > 0): changeRig r path (grounds + added)
+					(added.count > 0): groundsTo r path (grounds + added)
 					(action == #add): say "Nothing to add. Pick ground objects that are not the car, the rig or already in the list." title:"Car Rig"
 					(action == #surface): say "No new CAR SURFACE objects found. Every one is already in this rig's ground list." title:"Car Rig"
+					(action == #find): say "Nothing new under the spline. Everything the spline runs over is already ground." title:"Car Rig"
 				)
 			)
 		)
@@ -4133,6 +4226,10 @@ ca.metre = units.decodeValue "1m"
 					",\"side\":" + jsNum MaxCarRig_Change.spOffSide.value + ",\"fwd\":" + jsNum MaxCarRig_Change.spOffFwd.value + \
 					",\"z\":" + jsNum MaxCarRig_Change.spOffZ.value + "}"
 			)
+			if MaxCarRig_Traffic != undefined and MaxCarRig_Traffic.open do (
+				MaxCarRig_Traffic.fillTraffic()
+				s += ",\"traffic\":" + MaxCarRig_Traffic.pyTrState()
+			)
 			if MaxCarRig_Matte != undefined and MaxCarRig_Matte.open do
 				s += ",\"matte\":{\"mode\":" + MaxCarRig_Matte.rbMatte.state as string + ",\"first\":" + MaxCarRig_Matte.spMatteFirst.value as string + \
 					",\"last\":" + MaxCarRig_Matte.spMatteLast.value as string + "}"
@@ -4239,6 +4336,11 @@ ca.metre = units.decodeValue "1m"
 			button btnEditDel "Remove from list" width:240 height:26
 			button btnEditSurf "Add CAR SURFACE" width:240 height:26 across:2
 			pickbutton pbEditPath "New spline for selected rigs" filter:isShape width:240 height:26
+			button btnEditFind "Add ground under spline" width:240 height:26 across:2 \
+				tooltip:"Adds every object this rig's spline runs over that is not ground yet."
+			button btnEditGround "Refresh ground" width:240 height:26 \
+				tooltip:"Reads the ground again after you edit it, for this rig and every rig sharing its ground."
+
 			pickbutton pbEditBottom "New BOTTOM for this rig" width:488 height:26 \
 				tooltip:"Place a helper where the car should meet the ground (at the current frame), then pick it. Settings and keys are kept."
 			radiobuttons rbEditMode "Rig mode" labels:#("Simple (spline only)", "Body (BOTTOM)", "Per wheel (4 wheels)") columns:3 align:#left default:2
@@ -4274,14 +4376,30 @@ ca.metre = units.decodeValue "1m"
 		on pbEditBottom picked o do doEditBottom o
 		on btnEditMode pressed do doEditMode()
 		on btnEditSurf pressed do doEditSurf()
+		on btnEditFind pressed do doEditFind()
+		on btnEditGround pressed do doEditGround()
 		-- Every selected rig moves to the new spline (settings and keys kept), or the rig the panel follows.
 		on pbEditPath picked o do doEditPath o
 
 		-- Actions: the handlers above call these, and so does the PySide panel (CarRigUI.py).
+		-- Select the new ground objects (and, to change several rigs at once, their rig rectangles too).
 		fn doEditAdd = (
 			global MaxCarRig_editRoot
-			if selection.count == 0 then messageBox "Select the new ground objects in the viewport first, then press Add selected." title:"Car Rig"
-			else MaxCarRig_UI.doChange MaxCarRig_editRoot #add (for o in selection collect o)
+			local roots, picked
+			roots = for o in selection where getUserProp o "MaxCarRig" == true collect o
+			picked = for o in selection where getUserProp o "MaxCarRig" != true collect o
+			if roots.count == 0 and isValidNode MaxCarRig_editRoot do roots = #(MaxCarRig_editRoot)
+			if picked.count == 0 then MaxCarRig_UI.say "Select the new ground objects in the viewport first, then press Add selected." title:"Car Rig"
+			else if roots.count == 0 then MaxCarRig_UI.say "Select a rig first (the ..._CarRig rectangle)." title:"Car Rig"
+			else for r in roots where isValidNode r do MaxCarRig_UI.doChange r #add picked
+		)
+		fn doEditFind = (
+			global MaxCarRig_editRoot
+			MaxCarRig_UI.doChange MaxCarRig_editRoot #find undefined
+		)
+		fn doEditGround = (
+			global MaxCarRig_editRoot
+			MaxCarRig_UI.doChange MaxCarRig_editRoot #ground undefined
 		)
 		fn doEditDel = (
 			global MaxCarRig_editRoot
@@ -4312,6 +4430,326 @@ ca.metre = units.decodeValue "1m"
 				)
 				if done.count > 1 do select done
 			)
+		)
+	)
+
+	-- Traffic: instanced copies of built cars along a spline, like a scatter tool. Tick which cars go on the
+	-- spline; each copy is a random one of them, set a spacing and random gap, a start offset and a side offset
+	-- (with a random spread), and a seed. Copies share their car's meshes (instances), so the scene stays light,
+	-- and each gets its own rig with the car's settings and Progress keys, pushed along by its Forward offset.
+	-- The settings are kept on the spline, so Make copies again gives the same traffic.
+	rollout MaxCarRig_Traffic "Traffic" width:540
+	(
+		group "Copies of built cars along a spline (instances)"
+		(
+			dropdownlist ddTrPath "Spline" width:488
+			multiListBox mlbTrCars "Cars to copy (pick one or more; each copy is a random one of them)" height:5 width:488
+			spinner spTrCount "Copies" type:#integer range:[1, 500, 10] fieldwidth:50 across:3
+			spinner spTrGap "Spacing (m)" range:[1, 10000, 12] fieldwidth:50
+			spinner spTrJitter "Random gap (m)" range:[0, 10000, 6] fieldwidth:50
+			spinner spTrStart "Start offset (m)" range:[0, 100000, 10] fieldwidth:50 across:3
+			spinner spTrSide "Side (m)" range:[-1000, 1000, 0] fieldwidth:50
+			spinner spTrSideRand "Random side (m)" range:[0, 1000, 0] fieldwidth:50
+			spinner spTrSeed "Seed" type:#integer range:[0, 99999, 1] fieldwidth:50 across:2 align:#left
+			radiobuttons rbTrMode "Copies rig as" labels:#("Simple", "Body", "Same as car") default:2 align:#right
+			button btnTrMake "Make copies" width:240 height:26 across:2
+			button btnTrClear "Clear copies" width:240 height:26
+			label lblTr "" align:#left width:488
+		)
+		-- The splines on offer: the Paths list, plus any spline a rig drives or that has copies on it.
+		local trPaths = #(), trCars = #()
+		-- Rig settings a copy takes from its car (offsets are its own).
+		local copyKeys = #(#progress, #lookAhead, #steerMax, #bank, #rayUp, #spin, #suspension, #travel, #diveSquat, #bankTime, #pitchTime, #startTime, #bodyFollow, #bodyLag, #reverse, #realistic, #maxBank, #maxPitch, #cornerSlow, #cornerSpeed, #cornerRadius, #brakeG, #easeOn, #easeStart, #easeStop, #speedSet, #speedUnit, #carType, #suspType, #lookType, #speedLocked, #kerbSlow, #tyreSteps, #liftSmooth, #pathSmooth, #camStab, #camLevel, #camType, #offZ, #proxyOn, #runFrames, #fpsPick)
+
+		fn isCopy r = getUserProp r "MaxCarRig_copy" == true
+		-- Copy rigs on spline sp.
+		fn copiesOn sp = for r in shapes where getUserProp r "MaxCarRig" == true and getUserProp r "MaxCarRig_copy" == true and getUserProp r "MaxCarRig_copyPath" == sp.handle collect r
+		-- Built cars that can be copied: rigs in the Cars list (copies are never listed).
+		fn sourceRigs = (
+			local res = #()
+			for e in MaxCarRig_UI.carList where isValidNode e[6] and getUserProp e[6] "MaxCarRig_copy" != true do append res e[6]
+			res
+		)
+		-- The car body a rig was built from: it stays the same when the rig is rebuilt, so ticks are kept by it.
+		fn bodyOf r = (MaxCarRig_UI.nodesFrom (MaxCarRig_UI.rawProp r "MaxCarRig_inCars"))[1]
+
+		-- Settings kept on the spline: count, spacing, random gap, start, side, random side (metres), seed, mode.
+		fn saveSettings sp = (
+			local t = "t" + spTrCount.value as string + "|" + spTrGap.value as string + "|" + spTrJitter.value as string + "|" + \
+				spTrStart.value as string + "|" + spTrSide.value as string + "|" + spTrSideRand.value as string + "|" + \
+				spTrSeed.value as string + "|" + rbTrMode.state as string, bodies = #()
+			for i in (mlbTrCars.selection as array) where i <= trCars.count do append bodies (bodyOf trCars[i])
+			setUserProp sp "MaxCarRig_traffic" t
+			setUserProp sp "MaxCarRig_trafficCars" (MaxCarRig_UI.handlesText bodies)
+		)
+		fn loadSettings sp = (
+			local t = MaxCarRig_UI.rawProp sp "MaxCarRig_traffic", v, hs, sel = #{}
+			if t != undefined do (
+				v = filterString t "t|"
+				if v.count >= 8 do (
+					spTrCount.value = v[1] as integer
+					spTrGap.value = v[2] as float
+					spTrJitter.value = v[3] as float
+					spTrStart.value = v[4] as float
+					spTrSide.value = v[5] as float
+					spTrSideRand.value = v[6] as float
+					spTrSeed.value = v[7] as integer
+					rbTrMode.state = v[8] as integer
+				)
+			)
+			t = MaxCarRig_UI.rawProp sp "MaxCarRig_trafficCars"
+			if t != undefined do (
+				hs = MaxCarRig_UI.nodesFrom t
+				for i = 1 to trCars.count where findItem hs (bodyOf trCars[i]) != 0 do sel[i] = true
+			)
+			mlbTrCars.selection = sel
+		)
+		fn curPath = if ddTrPath.selection >= 1 and ddTrPath.selection <= trPaths.count and isValidNode trPaths[ddTrPath.selection] then trPaths[ddTrPath.selection] else undefined
+		fn showCount = (
+			local sp = curPath()
+			lblTr.text = if sp == undefined then "No spline. Press Find PATH splines in Paths, or build a car first." \
+				else ((copiesOn sp).count as string + " copies on " + sp.name)
+		)
+		-- Fills the spline and car lists from the scene; keeps the spline picked if it is still there.
+		-- The panel calls this every half second, so lists are only set again when they change (setting them
+		-- clears the ticks), and saved settings are only loaded when the spline picked changes.
+		fn fillTraffic = (
+			local old = curPath(), sp, k, ticked = #(), sel = #{}, pathNames, carNames
+			for i in (mlbTrCars.selection as array) where i <= trCars.count and isValidNode trCars[i] do append ticked (bodyOf trCars[i])
+			trPaths = for p in MaxCarRig_UI.pathList where isValidNode p collect p
+			for r in shapes where getUserProp r "MaxCarRig" == true do (
+				sp = (MaxCarRig_UI.nodesFrom (MaxCarRig_UI.rawProp r "MaxCarRig_inPath"))[1]
+				if isValidNode sp and findItem trPaths sp == 0 do append trPaths sp
+			)
+			trCars = sourceRigs()
+			pathNames = for p in trPaths collect p.name
+			carNames = for r in trCars collect r.name
+			if (pathNames as string) != (ddTrPath.items as string) do ddTrPath.items = pathNames
+			if (carNames as string) != (mlbTrCars.items as string) do (
+				mlbTrCars.items = carNames
+				for i = 1 to trCars.count where findItem ticked (bodyOf trCars[i]) != 0 do sel[i] = true
+				mlbTrCars.selection = sel
+			)
+			k = if old == undefined then 0 else findItem trPaths old
+			ddTrPath.selection = if k > 0 then k else (if trPaths.count > 0 then 1 else 0)
+			sp = curPath()
+			if sp != undefined and sp != old do loadSettings sp
+			showCount()
+		)
+
+		-- Takes the copies off spline sp: their rigs, the copied car objects and their BOTTOMs. Returns how many.
+		fn clearTraffic sp = (
+			local rigs = copiesOn sp, parts = #(), b, n = 0
+			for r in rigs do (
+				join parts (MaxCarRig_UI.withDescendants (for c in MaxCarRig_UI.nodesFrom (MaxCarRig_UI.rawProp r "MaxCarRig_inCars") where isValidNode c collect c))
+				for w in MaxCarRig_UI.nodesFrom (MaxCarRig_UI.rawProp r "MaxCarRig_inWheels") where isValidNode w do join parts (MaxCarRig_UI.withDescendants #(w))
+				b = (MaxCarRig_UI.nodesFrom (MaxCarRig_UI.rawProp r "MaxCarRig_inBottom"))[1]
+				if isValidNode b do append parts b
+			)
+			for r in rigs where isValidNode r do (MaxCarRig_UI.removeRig r; n += 1)
+			parts = for o in parts where isValidNode o and getUserProp o "MaxCarRig_copyPart" == true collect o
+			if parts.count > 0 do delete parts
+			-- The spline's traffic layer goes once it is empty (Max keeps a layer that still holds anything).
+			LayerManager.deleteLayerByName (sp.name + "_Traffic")
+			MaxCarRig_UI.logLine ("Traffic: cleared " + n as string + " copies on " + sp.name)
+			n
+		)
+
+		-- One instanced copy of the car on rig src, built as a rig on spline sp, d along it and side off it.
+		-- The car objects are instanced where they stood before the rig (each part's saved place), so the copy
+		-- is built from the car at rest, not from wherever the rig has it on this frame.
+		fn copyRig src sp d side mode grounds bumps = (
+			local cars, wheels, bottom, parts, rest, clones, one, p, k, tm, op, newCars, newWheels, newBottom, root, ca, srcCa, c, v, buf, keepLines, usePivot, fwd, lay
+			cars = for n in MaxCarRig_UI.nodesFrom (MaxCarRig_UI.rawProp src "MaxCarRig_inCars") where isValidNode n collect n
+			wheels = for n in MaxCarRig_UI.nodesFrom (MaxCarRig_UI.rawProp src "MaxCarRig_inWheels") collect (if isValidNode n then n else undefined)
+			bottom = (MaxCarRig_UI.nodesFrom (MaxCarRig_UI.rawProp src "MaxCarRig_inBottom"))[1]
+			if cars.count == 0 or not isValidNode bottom do return undefined
+			parts = #()
+			for n in MaxCarRig_UI.withDescendants (cars + (for w in wheels where w != undefined collect w)) where getUserProp n "MaxCarRig_helper" != true and getUserProp n "MaxCarRig_proxy" != true do append parts n
+			-- Rest places, parents first (withDescendants lists a parent before its children).
+			rest = #()
+			for i = 1 to parts.count do (
+				p = parts[i]
+				tm = getUserProp p "MaxCarRig_oldTM"
+				if tm != undefined then append rest (execute (tm as string))
+				else (
+					k = findItem parts p.parent
+					append rest (if k > 0 and k < i then (p.transform * inverse p.parent.transform) * rest[k] else p.transform)
+				)
+			)
+			clones = #()
+			-- A group head is only a box that holds its group, and cloning one can bring its whole group with it,
+			-- so it gets a plain Dummy instead.
+			for i = 1 to parts.count do (
+				if isGroupHead parts[i] then append clones (Dummy name:(uniqueName parts[i].name) boxsize:[1, 1, 1])
+				else (
+					one = #()
+					maxOps.cloneNodes #(parts[i]) cloneType:#instance newNodes:&one
+					-- If Max clones more than the one node (a closed group's other members), keep the instance of
+					-- this part and delete the rest.
+					k = 1
+					for j = one.count to 1 by -1 where one[j].baseObject == parts[i].baseObject do k = j
+					append clones one[k]
+					for j = one.count to 1 by -1 where j != k and isValidNode one[j] do delete one[j]
+				)
+			)
+			-- Each copy part: no rig notes from the original, out of any group, at rest, linked as before the rig.
+			with animate off for i = 1 to clones.count do (
+				c = clones[i]
+				buf = getUserPropBuffer c
+				keepLines = ""
+				for ln in filterString buf "\r\n" where not matchPattern ln pattern:"MaxCarRig*" do keepLines += ln + "\r\n"
+				setUserPropBuffer c keepLines
+				setUserProp c "MaxCarRig_copyPart" true
+				c.isHidden = false
+				c.parent = undefined
+				if isGroupMember c do setGroupMember c false
+				c.transform = rest[i]
+			)
+			for i = 1 to clones.count do (
+				p = parts[i]
+				op = getUserProp p "MaxCarRig_oldParent"
+				op = if op == undefined then p.parent else (if op == 0 then undefined else maxOps.getNodeByHandle op)
+				k = if op == undefined then 0 else findItem parts op
+				if k > 0 do clones[i].parent = clones[k]
+			)
+			newWheels = for w in wheels collect (if w == undefined or mode == 1 then undefined else clones[findItem parts w])
+			-- The body is every top-level copy part that is not a rigged wheel, so wheels ride with it in Simple mode.
+			newCars = for n in clones where n.parent == undefined and findItem newWheels n == 0 collect n
+			newBottom = copy bottom
+			buf = getUserPropBuffer newBottom
+			keepLines = ""
+			for ln in filterString buf "\r\n" where not matchPattern ln pattern:"MaxCarRig*" do keepLines += ln + "\r\n"
+			setUserPropBuffer newBottom keepLines
+			setUserProp newBottom "MaxCarRig_copyPart" true
+			newBottom.parent = undefined
+			tm = getUserProp bottom "MaxCarRig_oldTM"
+			with animate off newBottom.transform = if tm != undefined then execute (tm as string) else bottom.transform
+			newBottom.name = uniqueName "CarRig_BOTTOM"
+			srcCa = MaxCarRig_UI.rigParams src
+			fwd = getUserProp src "MaxCarRig_inFwd"
+			usePivot = getUserProp src "MaxCarRig_inPivot" == true
+			root = MaxCarRig_UI.buildRig newCars sp (if mode == 1 then #() else grounds) newBottom fwd mode srcCa.rayUp newWheels usePivot \
+				srcCa.lookAhead srcCa.steerMax srcCa.bank bumps:bumps
+			ca = MaxCarRig_UI.rigParams root
+			-- The car's settings and keys (controllers copied, so keys come too).
+			for kk in copyKeys do (
+				c = try (getPropertyController srcCa (kk as string)) catch (undefined)
+				v = try (getProperty srcCa kk) catch (undefined)
+				if c != undefined then (try (setPropertyController ca (kk as string) (copy c)) catch ())
+				else if v != undefined do (try (setProperty ca kk v) catch ())
+			)
+			with animate off (
+				ca.offFwd = d
+				ca.offSide = side
+			)
+			try (MaxCarRig_UI.setRigProxy root (try (ca.proxyOn) catch (false))) catch ()
+			-- Every copy on a spline shares one layer, <spline>_Traffic, instead of a layer each.
+			lay = LayerManager.getLayerFromName (sp.name + "_Traffic")
+			if lay == undefined do lay = LayerManager.newLayerFromName (sp.name + "_Traffic")
+			for n in MaxCarRig_UI.withDescendants #(root) do lay.addNode n
+			tm = getUserProp root "MaxCarRig_aim"
+			if tm != undefined do (tm = maxOps.getNodeByHandle tm; if isValidNode tm do lay.addNode tm)
+			MaxCarRig_UI.saveBuildInfo root newCars sp (if mode == 1 then #() else grounds) newBottom fwd mode newWheels usePivot false
+			MaxCarRig_UI.paintRig root src.wirecolor
+			setUserProp root "MaxCarRig_copy" true
+			setUserProp root "MaxCarRig_copyPath" sp.handle
+			root
+		)
+
+		-- Makes the traffic on spline sp from rigs srcs: copies at the start offset, then every spacing plus a
+		-- random extra, until count copies or the end of the spline. Old copies on sp go first.
+		-- modePick: 1 Simple, 2 Body, 3 the car's own mode. Returns #(copies made, message).
+		fn makeTraffic sp srcs count gap jitter start side sideRand seedVal modePick = (
+			local m = units.decodeValue "1m", len, d, made = 0, src, mode, grounds, skip = #(), bumps = undefined, root, t0 = timeStamp(), msg, full = false, sd
+			srcs = for r in srcs where isValidNode r and getUserProp r "MaxCarRig" == true collect r
+			if not isValidNode sp then return #(0, "Pick a spline first.")
+			if srcs.count == 0 then return #(0, "Tick at least one built car to copy. Only built cars (with a rig) can be copied.")
+			clearTraffic sp
+			len = curveLength sp 1
+			-- Ground: every source rig's ground, plus whatever lies under this spline.
+			grounds = #()
+			for r in srcs do for g in MaxCarRig_UI.rigGrounds r where findItem grounds g == 0 do append grounds g
+			for r in srcs do join skip (MaxCarRig_UI.withDescendants (for n in MaxCarRig_UI.nodesFrom (MaxCarRig_UI.rawProp r "MaxCarRig_inCars") where isValidNode n collect n))
+			for g in (MaxCarRig_Test.findGroundUnder #(sp) skip) where findItem grounds g == 0 do append grounds g
+			-- Kerbs along the spline are found once for every copy (it is the slow part of a build).
+			if grounds.count > 0 do bumps = MaxCarRig_UI.findBumps sp grounds
+			seed seedVal
+			MaxCarRig_UI.logLine ("Traffic on " + sp.name + ": up to " + count as string + " copies of " + MaxCarRig_UI.names srcs + ", grounds " + MaxCarRig_UI.names grounds)
+			d = start * m + random 0.0 (jitter * m)
+			undo "Car Rig traffic" on (
+				for k = 1 to count while not full do (
+					if k > 1 do d += gap * m + random 0.0 (jitter * m)
+					if d > len then full = true
+					else (
+						src = srcs[random 1 srcs.count]
+						mode = if modePick == 3 then getUserProp src "MaxCarRig_inMode" else modePick
+						if not isKindOf mode Integer do mode = 2
+						if mode > 1 and grounds.count == 0 do mode = 1
+						sd = side * m + (if sideRand > 0.0 then random (-sideRand * m) (sideRand * m) else 0.0)
+						root = try (copyRig src sp d sd mode grounds bumps) catch (MaxCarRig_UI.logLine ("  copy failed: " + getCurrentException()); undefined)
+						if root != undefined do (
+							made += 1
+							MaxCarRig_UI.logLine ("  copy " + made as string + ": " + root.name + " of " + src.name + ", " + units.formatValue d + " along, " + units.formatValue sd + " to the side, mode " + MaxCarRig_UI.modeNames[mode])
+						)
+					)
+				)
+			)
+			MaxCarRig_UI.watchRigs()
+			msg = made as string + " copies on " + sp.name + " in " + ((timeStamp() - t0) / 1000.0) as string + " s"
+			if full do msg += " (the spline is full: lower the spacing or start offset for more)"
+			MaxCarRig_UI.logLine ("  " + msg)
+			#(made, msg)
+		)
+
+		on MaxCarRig_Traffic open do fillTraffic()
+		on ddTrPath selected i do (local sp = curPath(); if sp != undefined do loadSettings sp; showCount())
+		on btnTrMake pressed do doMake()
+		on btnTrClear pressed do doClear()
+
+		-- Actions: the handlers above call these, and so does the PySide panel (CarRigUI.py).
+		fn doMake = (
+			local sp = curPath(), srcs = #(), res
+			fillTraffic()
+			sp = curPath()
+			for i in (mlbTrCars.selection as array) where i <= trCars.count do append srcs trCars[i]
+			if sp != undefined do saveSettings sp
+			res = makeTraffic sp srcs spTrCount.value spTrGap.value spTrJitter.value spTrStart.value spTrSide.value spTrSideRand.value spTrSeed.value rbTrMode.state
+			showCount()
+			MaxCarRig_UI.say res[2] title:"Car Rig traffic"
+		)
+		fn doClear = (
+			local sp = curPath(), n
+			if sp != undefined do (
+				undo "Clear Car Rig traffic" on (n = clearTraffic sp)
+				showCount()
+				MaxCarRig_UI.say (n as string + " copies taken off " + sp.name + ".") title:"Car Rig traffic"
+			)
+		)
+		-- The panel's car ticks (car numbers in the list above) and spline pick.
+		fn pyTrCars ids = (
+			local sel = #{}
+			for i in ids where i >= 1 and i <= trCars.count do sel[i] = true
+			mlbTrCars.selection = sel
+			if curPath() != undefined do saveSettings (curPath())
+		)
+		fn pyTrPath i = (
+			ddTrPath.selection = i
+			if curPath() != undefined do loadSettings (curPath())
+			showCount()
+		)
+		fn pyTrState = (
+			local s, sp = curPath(), sel = mlbTrCars.selection as array
+			s = "{\"paths\":["
+			for i = 1 to trPaths.count do s += (if i > 1 then "," else "") + MaxCarRig_UI.jsStr (if isValidNode trPaths[i] then trPaths[i].name else "-")
+			s += "],\"path\":" + ddTrPath.selection as string + ",\"cars\":["
+			for i = 1 to trCars.count do s += (if i > 1 then "," else "") + MaxCarRig_UI.jsStr (if isValidNode trCars[i] then trCars[i].name else "-")
+			s += "],\"ticked\":" + MaxCarRig_UI.jsInts sel + ",\"count\":" + spTrCount.value as string + ",\"gap\":" + MaxCarRig_UI.jsNum spTrGap.value + \
+				",\"jitter\":" + MaxCarRig_UI.jsNum spTrJitter.value + ",\"start\":" + MaxCarRig_UI.jsNum spTrStart.value + \
+				",\"side\":" + MaxCarRig_UI.jsNum spTrSide.value + ",\"sideRand\":" + MaxCarRig_UI.jsNum spTrSideRand.value + \
+				",\"seed\":" + spTrSeed.value as string + ",\"mode\":" + rbTrMode.state as string + \
+				",\"copies\":" + (if sp == undefined then "0" else (copiesOn sp).count as string) + ",\"label\":" + MaxCarRig_UI.jsStr lblTr.text + "}"
+			s
 		)
 	)
 
@@ -4608,6 +5046,7 @@ ca.metre = units.decodeValue "1m"
 			local t0, tAll, mv, rigs, root, ca, ci, msg, good, samples, made, bodies, col, ids, parts
 			local hidList, prox, wheels, grounds, path, body, z0, z1, oldRoot, oldMode, newMode, res, picked, cs, bakedBefore, bakedAfter, bakedCopy, live
 			local skip, nSurf, nPaths, nw, helpers, h, nLeft, nHelp, nHid, found, keepRange, keepFrom, keepTo, keepReplace, redrawOn, redrawOff, steps0, n0, built, sel, used, wasSlider, held = false, cars, keepMode, runRes, pk, keyEnd
+			local offs1, offs2, gapOk, nCopy
 			nPass = 0
 			nWarn = 0
 			nFail = 0
@@ -4882,6 +5321,35 @@ ca.metre = units.decodeValue "1m"
 						tCheck "Refresh" good ((timeStamp() - t0) as string + " ms")
 					) catch (tFail "Refresh" (getCurrentException()))
 
+					-- Ground changed without a rebuild: Refresh ground, then the last ground off and back on. The rig
+					-- must stay the same node (nothing rebuilt). On the test scene the bump is made 10 cm taller first
+					-- (same faces, so only Refresh ground picks it up), and the tyres must then still meet it.
+					try (
+						grounds = rigNodes root "MaxCarRig_inGrounds"
+						if getUserProp root "MaxCarRig_inMode" == 1 or grounds.count == 0 then tRes "INFO" "Refresh ground" "this rig has no ground: not tested"
+						else (
+							h = root.handle
+							body = getNodeByName "CAR SURFACE_Bump"
+							if synthetic and isValidNode body do body.height += units.decodeValue "10cm"
+							t0 = timeStamp()
+							n0 = MaxCarRig_UI.refreshGround root
+							tCheck "Refresh ground" (isValidNode root and root.handle == h and n0 >= 1 and (rigNodes root "MaxCarRig_inGrounds").count == grounds.count) \
+								(n0 as string + " rig(s) in " + (timeStamp() - t0) as string + " ms, nothing rebuilt" + (if synthetic then ", bump 10 cm taller" else ""))
+							checkRig root samples
+							if synthetic and isValidNode body do (
+								body.height -= units.decodeValue "10cm"
+								MaxCarRig_UI.refreshGround root
+							)
+							MaxCarRig_editRoot = root
+							t0 = timeStamp()
+							MaxCarRig_UI.doChange root #remove grounds.count
+							nw = (rigNodes root "MaxCarRig_inGrounds").count
+							MaxCarRig_UI.doChange root #add #(grounds[grounds.count])
+							tCheck "Ground off and on, no rebuild" (isValidNode root and root.handle == h and nw == grounds.count - 1 and (rigNodes root "MaxCarRig_inGrounds").count == grounds.count) \
+								("ground list " + grounds.count as string + " > " + nw as string + " > " + (rigNodes root "MaxCarRig_inGrounds").count as string + " in " + (timeStamp() - t0) as string + " ms")
+						)
+					) catch (tFail "Refresh ground" (getCurrentException()))
+
 					-- Rig mode: Body and Per wheel both ways.
 					try (
 						wheels = rigNodes root "MaxCarRig_inWheels"
@@ -4937,6 +5405,46 @@ ca.metre = units.decodeValue "1m"
 						tCheck "Random start points" good msg
 					)
 				) catch (tFail "Random start points" (getCurrentException()))
+
+				-- Traffic: three instanced copies of a built car along its spline (Body mode), made twice with the same
+				-- seed (same spacing both times), checked, then cleared. Copies never join the Cars list.
+				try (
+					root = undefined
+					for rr in sceneRigs() where root == undefined and getUserProp rr "MaxCarRig_copy" != true do root = rr
+					if root == undefined then tRes "INFO" "Traffic" "no built car to copy: not tested"
+					else (
+						path = (rigNodes root "MaxCarRig_inPath")[1]
+						MaxCarRig_UI.syncScene()
+						n0 = MaxCarRig_UI.carList.count
+						t0 = timeStamp()
+						res = MaxCarRig_Traffic.makeTraffic path #(root) 3 8.0 2.0 5.0 0.0 0.5 7 2
+						cs = MaxCarRig_Traffic.copiesOn path
+						offs1 = sort (for rr in cs collect (MaxCarRig_UI.rigParams rr).offFwd)
+						gapOk = true
+						for oi = 2 to offs1.count where offs1[oi] - offs1[oi - 1] < units.decodeValue "8m" - 0.01 do gapOk = false
+						nCopy = 0
+						for rr in cs do (
+							found = #()
+							InstanceMgr.GetInstances (rigNodes rr "MaxCarRig_inCars")[1] &found
+							if found.count > 1 do nCopy += 1
+						)
+						msg = ""
+						for o in offs1 do msg += " " + units.formatValue o
+						tCheck "Traffic copies" (res[1] >= 1 and res[1] == cs.count and gapOk and nCopy == cs.count) \
+							(res[2] + "; " + nCopy as string + " instanced; forward offsets" + msg)
+						MaxCarRig_UI.syncScene()
+						tCheck "Traffic not in the Cars list" (MaxCarRig_UI.carList.count == n0) (MaxCarRig_UI.carList.count as string + " cars, " + n0 as string + " before")
+						if cs.count > 0 do checkRig cs[1] samples
+						MaxCarRig_Traffic.makeTraffic path #(root) 3 8.0 2.0 5.0 0.0 0.5 7 2
+						cs = MaxCarRig_Traffic.copiesOn path
+						offs2 = sort (for rr in cs collect (MaxCarRig_UI.rigParams rr).offFwd)
+						tCheck "Traffic same seed, same spacing" (offs1 as string == offs2 as string) ""
+						MaxCarRig_Traffic.clearTraffic path
+						nw = 0
+						for o in objects where getUserProp o "MaxCarRig_copyPart" == true do nw += 1
+						tCheck "Clear traffic" ((MaxCarRig_Traffic.copiesOn path).count == 0 and nw == 0) (nw as string + " copied objects left")
+					)
+				) catch (tFail "Traffic" (getCurrentException()))
 
 				-- Bake a copy (10 frames), checked against the live rig.
 				rigs = sceneRigs()
@@ -5098,6 +5606,7 @@ ca.metre = units.decodeValue "1m"
 			MaxCarRig_Main.srRight.height = h - 8
 			AddSubRollout MaxCarRig_Main.srLeft MaxCarRig_UI
 			AddSubRollout MaxCarRig_Main.srRight MaxCarRig_Change
+			AddSubRollout MaxCarRig_Main.srRight MaxCarRig_Traffic rolledUp:true
 			AddSubRollout MaxCarRig_Main.srRight MaxCarRig_Matte rolledUp:true
 			AddSubRollout MaxCarRig_Main.srRight MaxCarRig_Bake rolledUp:true
 			AddSubRollout MaxCarRig_Main.srRight MaxCarRig_Test rolledUp:true
@@ -5107,6 +5616,7 @@ ca.metre = units.decodeValue "1m"
 			MaxCarRig_Floater = newRolloutFloater ("V1 Simple Car Rig " + MaxCarRig_UI.toolVersion) 572 h
 			addRollout MaxCarRig_UI MaxCarRig_Floater
 			addRollout MaxCarRig_Change MaxCarRig_Floater rolledUp:true
+			addRollout MaxCarRig_Traffic MaxCarRig_Floater rolledUp:true
 			addRollout MaxCarRig_Matte MaxCarRig_Floater rolledUp:true
 			addRollout MaxCarRig_Bake MaxCarRig_Floater rolledUp:true
 			addRollout MaxCarRig_Test MaxCarRig_Floater rolledUp:true

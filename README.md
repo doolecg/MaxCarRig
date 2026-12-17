@@ -9,7 +9,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="Licence: proprietary" src="https://img.shields.io/badge/licence-proprietary-f2a516?style=flat-square&labelColor=161616"></a>
   <img alt="3ds Max 2017 or newer" src="https://img.shields.io/badge/3ds%20Max-2017%2B-f2a516?style=flat-square&labelColor=161616">
-  <img alt="Version 1.0.1" src="https://img.shields.io/badge/version-1.0.1-f2a516?style=flat-square&labelColor=161616">
+  <img alt="Version 1.1.0" src="https://img.shields.io/badge/version-1.1.0-f2a516?style=flat-square&labelColor=161616">
 </p>
 
 <p align="center">
@@ -77,7 +77,8 @@ The panel docks left or right of the viewports or floats, and remembers where yo
 | Section | What it does |
 | --- | --- |
 | Presets | Save, Load and Delete named presets: build settings, masks, car speed and the rig's own settings. |
-| Edit rig | Follows the rig you select. Change its ground, move it to a new spline or BOTTOM, switch its mode, and offset it sideways, forwards or up. |
+| Edit rig | Follows the rig you select. Refresh ground after editing the road, add or remove ground without a rebuild, move it to a new spline or BOTTOM, switch its mode, and offset it sideways, forwards or up. |
+| Traffic | Fills a spline with instanced copies of built cars: tick the cars, set copies, spacing, random gap, start and side offsets and a seed. |
 | Render masks | V-Ray MultiMatte with one ID for all cars, one per car, or random IDs. |
 | Bake | Bake a keyed copy for smooth playback and render farms, or bake every rig to keys for Chaos Vantage (.vrscene). |
 | About | Version, and Size to scale the whole panel from 80% to 125%. |

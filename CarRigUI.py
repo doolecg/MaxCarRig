@@ -168,6 +168,12 @@ QTreeWidget {{ background: {WELL}; border: none; border-radius: {px(4)}px; outli
 QTreeWidget::item {{ padding: {px(3)}px {px(4)}px; border: none; }}
 QTreeWidget::item:selected {{ background: {PICKED}; color: {TEXT}; }}
 QTreeWidget::item:hover {{ background: #33363c; }}
+QListWidget {{ background: {WELL}; border: none; border-radius: {px(4)}px; outline: 0; }}
+QListWidget::item {{ padding: {px(3)}px {px(4)}px; border: none; }}
+QListWidget::item:hover {{ background: #33363c; }}
+QListWidget::item:selected {{ background: {PICKED}; color: {TEXT}; }}
+QListWidget::indicator {{ width: {px(15)}px; height: {px(15)}px; border-radius: {px(3)}px; background: {FIELD}; border: {px(1)}px solid #60646c; }}
+QListWidget::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; image: url("{img['tick']}"); }}
 QHeaderView::section {{ background: {WELL}; color: {MUTED}; border: none; padding: {px(4)}px {px(4)}px; font-size: {px(11)}px; }}
 QScrollArea {{ border: none; background: {BG}; }}
 QScrollBar:vertical {{ background: transparent; width: {px(10)}px; margin: {px(2)}px; }}
@@ -578,6 +584,7 @@ class CarRigPanel(QtWidgets.QWidget):
         self.left.addStretch(1)
         self.right.addWidget(self._presets())
         self.right.addWidget(self._edit_rig())
+        self.right.addWidget(self._traffic())
         self.right.addWidget(self._masks())
         self.right.addWidget(self._bake())
         # Testing is for checking builds, not everyday use: ten quick clicks on the V1 logo show or hide it.
@@ -910,8 +917,9 @@ class CarRigPanel(QtWidgets.QWidget):
         row.addWidget(self.edit_chips, 1)
         self.lbl_edit_noground = label("none")
         row.addWidget(self.lbl_edit_noground, 1, Qt.AlignTop)
-        row.addWidget(icon_button("plus", "Add the objects selected in the viewport to this rig's ground. The rig is "
-                                  "rebuilt at once.", lambda: self.act("MaxCarRig_Change.doEditAdd()")), 0, Qt.AlignTop)
+        row.addWidget(icon_button("plus", "Add the objects selected in the viewport to this rig's ground. Select rig "
+                                  "rectangles too to add it to several rigs.", lambda: self.act("MaxCarRig_Change.doEditAdd()")),
+                      0, Qt.AlignTop)
         row.addWidget(icon_button("minus", "Take the highlighted object off this rig's ground.", self.remove_edit_ground),
                       0, Qt.AlignTop)
         lay.addLayout(row)
@@ -923,6 +931,14 @@ class CarRigPanel(QtWidgets.QWidget):
                              "frame), then pick it.", self.pick_edit_bottom))
         row.addWidget(button("CAR SURFACE", "Adds every object named CAR SURFACE to this rig's ground.",
                              lambda: self.act("MaxCarRig_Change.doEditSurf()")))
+        lay.addLayout(row)
+        row = QtWidgets.QHBoxLayout()
+        row.setSpacing(px(6))
+        row.addWidget(button("Refresh ground", "Edited the road (made it longer, moved a kerb)? Reads the ground again "
+                             "for this rig and every rig sharing its ground. Nothing is rebuilt.",
+                             lambda: self.act("MaxCarRig_Change.doEditGround()"), primary=True), 1)
+        row.addWidget(button("Add ground under spline", "Adds everything this rig's spline runs over that is not ground "
+                             "yet, such as a new road piece.", lambda: self.act("MaxCarRig_Change.doEditFind()")), 1)
         lay.addLayout(row)
         row = QtWidgets.QHBoxLayout()
         row.addWidget(label("Mode"))
@@ -951,6 +967,112 @@ class CarRigPanel(QtWidgets.QWidget):
         lay.addLayout(grid)
         sec.lay.addWidget(self.edit_body)
         return sec
+
+    def _traffic(self):
+        sec = Section("Traffic", "traffic", self.settings, folded=True)
+        self.lbl_traffic = label("")
+        sec.add_tool(self.lbl_traffic)
+        hint = label("Instanced copies of built cars along a spline. Tick the cars to use: each copy is a random one "
+                     "of them.")
+        hint.setWordWrap(True)
+        sec.lay.addWidget(hint)
+        row = QtWidgets.QHBoxLayout()
+        row.addWidget(label("Spline"))
+        self.dd_tr_path = QtWidgets.QComboBox()
+        self.dd_tr_path.setToolTip("The spline to fill. Its traffic settings are kept on it.")
+        self.dd_tr_path.activated.connect(lambda i: self.act("MaxCarRig_Traffic.pyTrPath %d" % (i + 1)))
+        row.addWidget(self.dd_tr_path, 1)
+        sec.lay.addLayout(row)
+        self.tr_cars = QtWidgets.QListWidget()
+        self.tr_cars.setToolTip("Tick the built cars that go on this spline.")
+        self.tr_cars.itemChanged.connect(self.tick_traffic)
+        sec.lay.addWidget(self.tr_cars)
+        grid = QtWidgets.QGridLayout()
+        grid.setHorizontalSpacing(px(8))
+        grid.setVerticalSpacing(px(4))
+        self.sp_tr = {}
+        fields = (("spTrCount", "count", "Copies", 1, 500, 0, "", "Most copies on this spline. Fewer are made if "
+                   "the spline fills up first."),
+                  ("spTrGap", "gap", "Spacing", 1, 10000, 1, "m", "Distance from one car's front to the next car's "
+                   "front."),
+                  ("spTrJitter", "jitter", "Random gap", 0, 10000, 1, "m", "Up to this much extra space is added to "
+                   "each gap at random."),
+                  ("spTrStart", "start", "Start offset", 0, 100000, 1, "m", "How far along the spline the first copy "
+                   "sits."),
+                  ("spTrSide", "side", "Side", -1000, 1000, 2, "m", "Moves every copy off the spline (left is plus), "
+                   "for another lane."),
+                  ("spTrSideRand", "sideRand", "Random side", 0, 1000, 2, "m", "Each copy moves up to this far either "
+                   "way at random."),
+                  ("spTrSeed", "seed", "Seed", 0, 99999, 0, "", "Another number gives another random mix and spacing. "
+                   "The same number gives the same traffic again."))
+        for i, (control, key, text, lo, hi, dec, suffix, tip) in enumerate(fields):
+            w = spin(lo, hi, dec, suffix, tip)
+            w.editingFinished.connect(lambda c=control, k=key: self.set_traffic(c, k))
+            self.sp_tr[key] = w
+            r, col = divmod(i, 3)
+            grid.addWidget(label(text, "small"), r * 2, col)
+            grid.addWidget(w, r * 2 + 1, col)
+            grid.setColumnStretch(col, 1)
+        sec.lay.addLayout(grid)
+        row = QtWidgets.QHBoxLayout()
+        row.addWidget(label("Rig as"))
+        self.seg_tr_mode = Segmented(["Simple", "Body", "Same"], ["Spline only: the lightest.",
+                                                                  "One BOTTOM on the ground.",
+                                                                  "The same mode as the car copied."])
+        self.seg_tr_mode.changed.connect(lambda i: self.act("MaxCarRig_Traffic.rbTrMode.state = %d" % i))
+        row.addWidget(self.seg_tr_mode)
+        row.addStretch(1)
+        sec.lay.addLayout(row)
+        row = QtWidgets.QHBoxLayout()
+        row.setSpacing(px(6))
+        row.addWidget(button("Make copies", "Takes off this spline's old copies and makes new ones from these settings.",
+                             lambda: self.act("MaxCarRig_Traffic.doMake()"), primary=True), 1)
+        row.addWidget(button("Clear copies", "Takes every copy off this spline. The cars you copied are not touched.",
+                             lambda: self.act("MaxCarRig_Traffic.doClear()")), 1)
+        sec.lay.addLayout(row)
+        return sec
+
+    def tick_traffic(self, _item):
+        if self._updating:
+            return
+        ids = [i + 1 for i in range(self.tr_cars.count()) if self.tr_cars.item(i).checkState() == Qt.Checked]
+        self.later("MaxCarRig_Traffic.pyTrCars %s" % mx_ints(ids))
+
+    def set_traffic(self, control, key):
+        if self._updating:
+            return
+        tr = self.state.get("traffic")
+        v = self.sp_tr[key].value()
+        if tr is None or abs(float(tr[key]) - v) < 1e-6:
+            return
+        whole = control in ("spTrCount", "spTrSeed")
+        self.act("MaxCarRig_Traffic.%s.value = (%s)" % (control, int(v) if whole else v))
+
+    def show_traffic(self, tr):
+        names = tr["paths"]
+        if [self.dd_tr_path.itemText(i) for i in range(self.dd_tr_path.count())] != names:
+            self.dd_tr_path.blockSignals(True)
+            self.dd_tr_path.clear()
+            self.dd_tr_path.addItems(names)
+            self.dd_tr_path.blockSignals(False)
+        set_combo(self.dd_tr_path, tr["path"] - 1)
+        ticked = set(tr["ticked"])
+        self.tr_cars.blockSignals(True)
+        if [self.tr_cars.item(i).text() for i in range(self.tr_cars.count())] != tr["cars"]:
+            self.tr_cars.clear()
+            for name in tr["cars"]:
+                item = QtWidgets.QListWidgetItem(name)
+                item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+                self.tr_cars.addItem(item)
+        for i in range(self.tr_cars.count()):
+            self.tr_cars.item(i).setCheckState(Qt.Checked if i + 1 in ticked else Qt.Unchecked)
+        self.tr_cars.blockSignals(False)
+        rows = max(2, min(6, self.tr_cars.count()))
+        self.tr_cars.setFixedHeight(rows * max(self.tr_cars.sizeHintForRow(0), px(22)) + px(8))
+        for key, w in self.sp_tr.items():
+            set_spin(w, tr[key])
+        self.seg_tr_mode.set_value(tr["mode"])
+        self.lbl_traffic.setText("%d cop%s" % (tr["copies"], "y" if tr["copies"] == 1 else "ies") if tr["copies"] else "")
 
     def _masks(self):
         sec = Section("Render masks", "masks", self.settings, folded=True)
@@ -1214,6 +1336,9 @@ class CarRigPanel(QtWidgets.QWidget):
             self.seg_edit_mode.set_value(edit["mode"])
             for key, name in (("offSide", "side"), ("offFwd", "fwd"), ("offZ", "z")):
                 set_spin(self.sp_off[key], edit[name], unit)
+        traffic = s.get("traffic")
+        if traffic is not None:
+            self.show_traffic(traffic)
         matte = s.get("matte")
         if matte is not None:
             self.seg_matte.set_value(matte["mode"])

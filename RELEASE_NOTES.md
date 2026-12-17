@@ -1,3 +1,20 @@
+# V1 Simple Car Rig 1.1.0
+
+Traffic, and quicker ground changes. Scenes rigged with 1.0.x keep working.
+
+## New
+- **Traffic.** Fill a spline with instanced copies of your built cars. Tick which cars can go on it, set how many copies, the spacing and a random extra gap, a start offset, a side offset with a random spread, and a seed. Each copy is a random pick from the ticked cars and gets its own rig with that car's settings and keys. Copies share their car's meshes, so the scene stays light. The settings are kept on the spline, and the same seed gives the same traffic again. Clear copies takes them all off. Copies sit on a `<spline>_Traffic` layer and don't clutter the Cars list.
+- **Refresh ground on the rig.** The rig's own ground panel (and Edit rig) has a Refresh ground button. Edit the road, press it, and the rig reads the ground again at once, along with every other rig on the same ground. Nothing is rebuilt.
+- **Add ground under spline.** Adds whatever the rig's spline runs over that isn't ground yet, such as a new stretch of road.
+- **Ground changes without a rebuild.** Adding or removing a rig's ground now swaps it in place instead of rebuilding the rig, so it takes a moment instead of seconds. Select rig rectangles along with the new ground in Edit rig to add it to several rigs at once.
+
+## Tests
+- The self-test now checks Refresh ground (on the test scene it makes the speed bump taller first and checks the tyres still meet it), taking a ground off and on without a rebuild, and Traffic: copies are instances, keep their spacing, stay out of the Cars list, come out the same with the same seed, and clear cleanly.
+
+## Known limits
+- On a spline with open ends, copies that reach the end stop there, on top of each other. Use a closed spline for traffic that never stops, or keep the run short.
+- Rigs built with 1.0.x show the new buttons on their own Car Rig modifier after a Refresh. Edit rig in the panel has them straight away.
+
 # V1 Simple Car Rig 1.0.1
 
 A new look and a new way to work. The tool now opens as a dockable panel inside 3ds Max, laid out in two columns with every panel in one place. The rigs underneath work exactly as before, so scenes rigged with 0.26 to 0.28 keep working.
