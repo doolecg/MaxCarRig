@@ -1283,19 +1283,42 @@ class CarRigPanel(QtWidgets.QWidget):
             self._failures += 1
             self.lbl_status.setText("Can't read the tool. Close this panel and press SCR again.")
             if self._failures == 1:
-                print("V1 Car Rig panel: " + str(e))
+                self.log_problem("reading the tool", e)
             if self._failures >= 5:
                 self.timer.stop()
             return
         if raw == self._raw and not force:
             return
         self._raw = raw
-        self.state = json.loads(raw)
+        # A bad state used to stop the panel updating with no word anywhere (lists stayed as they were when
+        # it opened). Now the reason goes to the tool's log and the status bar, and the next poll tries again.
+        try:
+            self.state = json.loads(raw)
+        except ValueError as e:
+            self.log_problem("reading the state", e)
+            return
         self._updating = True
         try:
             self.show_state()
+        except Exception as e:
+            self.log_problem("showing the state", e)
         finally:
             self._updating = False
+
+    def log_problem(self, what, e):
+        import traceback
+        text = "%s: %s" % (type(e).__name__, e)
+        if text == getattr(self, "_last_problem", None):
+            return
+        self._last_problem = text
+        self.lbl_status.setText("Panel problem %s. Testing > Log has it." % what)
+        detail = (text + " | " + traceback.format_exc().strip().replace("\n", " / "))[:1500]
+        print("V1 Car Rig panel: " + detail)
+        try:
+            safe = detail.replace("\\", "/").replace('"', "'")
+            rt.execute('MaxCarRig_UI.logLine "Panel problem %s: %s"' % (what, safe))
+        except Exception:
+            pass
 
     # ---- showing the state --------------------------------------------------------------------------------
 

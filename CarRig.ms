@@ -1395,7 +1395,7 @@ buttonText:"SCR"
 
 		local toolVersion = "1.1.0"
 		-- The test build within a version, so a log or the About panel says exactly which file is loaded.
-		local toolBuild = "beta9"
+		local toolBuild = "beta10"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (
@@ -4901,7 +4901,7 @@ ca.metre = units.decodeValue "1m"
 			showCount()
 		)
 
-		on MaxCarRig_Traffic open do fillTraffic()
+		on MaxCarRig_Traffic open do try (fillTraffic()) catch (MaxCarRig_UI.logLine ("Traffic panel open failed: " + getCurrentException()))
 		on ddTrPath selected i do (local sp = curPath(); if sp != undefined do loadSettings sp; showCount())
 		on btnTrMake pressed do doMake()
 		on btnTrAdd pressed do doTrAdd()
