@@ -1395,7 +1395,7 @@ buttonText:"SCR"
 
 		local toolVersion = "1.1.0"
 		-- The test build within a version, so a log or the About panel says exactly which file is loaded.
-		local toolBuild = "beta8"
+		local toolBuild = "beta9"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (
@@ -4685,7 +4685,7 @@ ca.metre = units.decodeValue "1m"
 			parts = for o in objects where getUserProp o "MaxCarRig_copyPart" == true and not (MaxCarRig_UI.inRig o) collect o
 			if parts.count > 0 do (
 				for o in parts where isValidNode o and isGroupHead o do try (setGroupHead o false) catch ()
-				for o in parts where isValidNode o do delete o
+				for o in parts do try (if isValidNode o do delete o) catch ()
 				MaxCarRig_UI.logLine ("Traffic: deleted " + parts.count as string + " parts left by a failed copy")
 			)
 			-- The spline's traffic layer goes once it is empty (Max keeps a layer that still holds anything).
@@ -4759,11 +4759,14 @@ ca.metre = units.decodeValue "1m"
 					if k > 0 do clones[i].parent = clones[k]
 				)
 				step = "tidying spare clones"
-				for n in spare where isValidNode n do (
-					for ch in (n.children as array) do ch.parent = undefined
-					try (setGroupHead n false) catch ()
-					delete n
-				)
+				-- Max deletes a group head by itself once its last member leaves, so a spare can already be gone
+				-- (beta8: "Child array for deleted node"). Each one is tried on its own; kept parts were unlinked above.
+				for n in spare do try (
+					if isValidNode n do (
+						if isGroupHead n do setGroupHead n false
+						delete n
+					)
+				) catch ()
 				newWheels = for w in wheels collect (if w == undefined or mode == 1 then undefined else clones[findItem parts w])
 				-- The body is every top-level copy part that is not a rigged wheel, so wheels ride with it in Simple mode.
 				newCars = for n in clones where n.parent == undefined and findItem newWheels n == 0 collect n
