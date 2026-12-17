@@ -34,6 +34,10 @@ ACCENT_HOVER = "#d47c60"
 ON_ACCENT = "#1d1e21"
 WARN = "#e8a25c"
 PICKED = "#4b3a34"
+# Section title bars, one muted tone per kind of job (setting up cars, ground, changing rigs, output, the rest).
+# Each keeps the title text at 5:1 contrast or better.
+TONES = {"setup": "#4c5366", "ground": "#6b5c3a", "edit": "#42594f", "output": "#6a463d", "other": "#3d4047"}
+FOOTER = "#34373d"
 
 UNIT_NAMES = {1: "km/h", 2: "mph", 3: "m/s"}
 SHORT_UNITS = {"millimeters": "mm", "centimeters": "cm", "meters": "m", "kilometers": "km",
@@ -119,7 +123,8 @@ def style_sheet():
     return f"""
 QWidget#v1root, QWidget#v1scroll {{ background: {BG}; color: {TEXT}; font-family: "Segoe UI"; font-size: {px(12)}px; }}
 QWidget#v1root QWidget {{ color: {TEXT}; font-family: "Segoe UI"; font-size: {px(12)}px; }}
-QFrame#section {{ background: {PANEL}; border-radius: 0px; }}
+QFrame#section {{ background: {PANEL}; border-radius: {px(4)}px; }}
+QFrame#footer {{ background: {FOOTER}; }}
 QLabel#muted {{ color: {MUTED}; }}
 QLabel#small {{ color: {MUTED}; font-size: {px(11)}px; }}
 QLabel#sectionTitle {{ font-size: {px(13)}px; font-weight: 600; }}
@@ -405,15 +410,20 @@ class Segmented(QtWidgets.QFrame):
 class Section(QtWidgets.QFrame):
     """A panel with a title row that folds it away. Folded or not is remembered between sessions."""
 
-    def __init__(self, title, key, settings, folded=False):
+    def __init__(self, title, key, settings, folded=False, tone="other"):
         super().__init__()
         self.setObjectName("section")
         self.key = key
         self.settings = settings
         outer = QtWidgets.QVBoxLayout(self)
-        outer.setContentsMargins(px(12), px(6), px(12), px(10))
-        outer.setSpacing(px(6))
-        head = QtWidgets.QHBoxLayout()
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        self.head = QtWidgets.QFrame()
+        self.head.setObjectName("sectionHead")
+        self.head.setStyleSheet("QFrame#sectionHead { background: %s; border-top-left-radius: %dpx; "
+                                "border-top-right-radius: %dpx; }" % (TONES[tone], px(4), px(4)))
+        head = QtWidgets.QHBoxLayout(self.head)
+        head.setContentsMargins(px(10), px(3), px(8), px(3))
         head.setSpacing(px(4))
         self.chevron = QtWidgets.QToolButton()
         self.chevron.setObjectName("chevron")
@@ -431,10 +441,10 @@ class Section(QtWidgets.QFrame):
         self.head_tools = QtWidgets.QHBoxLayout()
         self.head_tools.setSpacing(px(4))
         head.addLayout(self.head_tools)
-        outer.addLayout(head)
+        outer.addWidget(self.head)
         self.body = QtWidgets.QWidget()
         self.lay = QtWidgets.QVBoxLayout(self.body)
-        self.lay.setContentsMargins(0, 0, 0, 0)
+        self.lay.setContentsMargins(px(12), px(8), px(12), px(10))
         self.lay.setSpacing(px(7))
         outer.addWidget(self.body)
         saved = settings.value("folded/" + key)
@@ -448,7 +458,7 @@ class Section(QtWidgets.QFrame):
 
     def set_folded(self, folded):
         self.body.setVisible(not folded)
-        self.chevron.setIcon(icon("right" if folded else "down", MUTED))
+        self.chevron.setIcon(icon("right" if folded else "down", TEXT))
         for i in range(self.head_tools.count()):
             w = self.head_tools.itemAt(i).widget()
             if w is not None:
@@ -574,13 +584,14 @@ class CarRigPanel(QtWidgets.QWidget):
         self.columns.addLayout(self.right, 1)
         self.scroll.setWidget(inner)
         root.addWidget(self.scroll, 1)
+        # Build, Refresh and Remove stay fixed at the bottom, whatever is scrolled or folded above.
+        root.addWidget(self._build())
 
         self.left.addWidget(self._cars())
         self.left.addWidget(self._selected_car())
         self.left.addWidget(self._paths())
         self.left.addWidget(self._ground())
         self.left.addWidget(self._options())
-        self.left.addWidget(self._build())
         self.left.addStretch(1)
         self.right.addWidget(self._presets())
         self.right.addWidget(self._edit_rig())
@@ -646,7 +657,7 @@ class CarRigPanel(QtWidgets.QWidget):
         return w
 
     def _cars(self):
-        sec = Section("Cars", "cars", self.settings)
+        sec = Section("Cars", "cars", self.settings, tone="setup")
         sec.add_tool(button("Detect", "Finds every car not rigged yet by name, and lists splines named PATH. Several "
                             "cars: give each car's parts one prefix (RED_BODY, RED_FRONT_LEFT, RED_CAR_PATH) or one "
                             "number (BODY_2, FRONT_LEFT_2, CAR_PATH_2).", lambda: self.act("MaxCarRig_UI.doDetect()")))
@@ -690,7 +701,7 @@ class CarRigPanel(QtWidgets.QWidget):
         return sec
 
     def _selected_car(self):
-        sec = Section("Selected car", "selected", self.settings)
+        sec = Section("Selected car", "selected", self.settings, tone="setup")
         self.sec_selected = sec
         grid = QtWidgets.QGridLayout()
         grid.setHorizontalSpacing(px(8))
@@ -723,7 +734,7 @@ class CarRigPanel(QtWidgets.QWidget):
         return sec
 
     def _paths(self):
-        sec = Section("Paths", "paths", self.settings)
+        sec = Section("Paths", "paths", self.settings, tone="setup")
         sec.add_tool(icon_button("plus", "Add the splines selected in the viewport.",
                                  lambda: self.act("MaxCarRig_UI.doPathAdd()")))
         sec.add_tool(icon_button("minus", "Take the highlighted path off the list (the spline stays in the scene).",
@@ -768,7 +779,7 @@ class CarRigPanel(QtWidgets.QWidget):
         return sec
 
     def _ground(self):
-        sec = Section("Ground", "ground", self.settings)
+        sec = Section("Ground", "ground", self.settings, tone="ground")
         self.sec_ground = sec
         sec.add_tool(icon_button("plus", "Add the objects selected in the viewport.",
                                  lambda: self.act("MaxCarRig_UI.doGroundAdd()")))
@@ -796,7 +807,7 @@ class CarRigPanel(QtWidgets.QWidget):
         return sec
 
     def _options(self):
-        sec = Section("Options", "options", self.settings, folded=True)
+        sec = Section("Options", "options", self.settings, folded=True, tone="ground")
         self.sec_options = sec
         grid = QtWidgets.QGridLayout()
         grid.setHorizontalSpacing(px(8))
@@ -827,10 +838,10 @@ class CarRigPanel(QtWidgets.QWidget):
 
     def _build(self):
         w = QtWidgets.QFrame()
-        w.setObjectName("section")
+        w.setObjectName("footer")
         lay = QtWidgets.QVBoxLayout(w)
-        lay.setContentsMargins(px(12), px(10), px(12), px(10))
-        lay.setSpacing(px(7))
+        lay.setContentsMargins(px(20), px(8), px(20), px(8))
+        lay.setSpacing(px(6))
         row = QtWidgets.QHBoxLayout()
         row.addWidget(label("Mode"))
         self.seg_mode = Segmented(["Simple", "Body", "Per wheel"],
@@ -877,7 +888,7 @@ class CarRigPanel(QtWidgets.QWidget):
         return w
 
     def _presets(self):
-        sec = Section("Presets", "presets", self.settings)
+        sec = Section("Presets", "presets", self.settings, tone="edit")
         self.active_rig = None
         row = QtWidgets.QHBoxLayout()
         row.setSpacing(px(6))
@@ -899,7 +910,7 @@ class CarRigPanel(QtWidgets.QWidget):
         return sec
 
     def _edit_rig(self):
-        sec = Section("Edit rig", "edit", self.settings)
+        sec = Section("Edit rig", "edit", self.settings, tone="edit")
         self.sec_edit = sec
         self.lbl_edit_rig = label("")
         sec.add_tool(self.lbl_edit_rig)
@@ -1085,7 +1096,7 @@ class CarRigPanel(QtWidgets.QWidget):
         self.lbl_traffic.setText("%d cop%s" % (tr["copies"], "y" if tr["copies"] == 1 else "ies") if tr["copies"] else "")
 
     def _masks(self):
-        sec = Section("Render masks", "masks", self.settings, folded=True)
+        sec = Section("Render masks", "masks", self.settings, folded=True, tone="output")
         sec.add_tool(label("MultiMatte"))
         row = QtWidgets.QHBoxLayout()
         self.seg_matte = Segmented(["One ID", "Per car", "Random"],
@@ -1117,7 +1128,7 @@ class CarRigPanel(QtWidgets.QWidget):
         return sec
 
     def _bake(self):
-        sec = Section("Bake", "bake", self.settings, folded=True)
+        sec = Section("Bake", "bake", self.settings, folded=True, tone="output")
         row = QtWidgets.QHBoxLayout()
         self.seg_bake = Segmented(["Timeline", "Custom"], ["Bake the whole timeline.", "Bake the frames set here."])
         self.seg_bake.changed.connect(lambda i: self.act(
