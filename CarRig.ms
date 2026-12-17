@@ -1395,7 +1395,7 @@ buttonText:"SCR"
 
 		local toolVersion = "1.1.0"
 		-- The test build within a version, so a log or the About panel says exactly which file is loaded.
-		local toolBuild = "beta6"
+		local toolBuild = "beta7"
 		-- The V1 header is drawn in Max's own UI colours so it reads in any theme. V1's typeface
 		-- (ABC Arizona) is not free to ship, so it uses Georgia, a serif on every Windows PC.
 		fn uiColour key = (
@@ -4285,7 +4285,7 @@ ca.metre = units.decodeValue "1m"
 			for i = 1 to a.count do s += (if i > 1 then "," else "") + (a[i] as integer) as string
 			s + "]"
 		)
-		local trafficLogged = false
+		local trafficLogged = false, trafficWaits = 0
 		fn pyState = (
 			global MaxCarRig_editRoot
 			local s, e, sl, miss, spd, rigs = 0, p = chosen(), m = units.decodeValue "1m", nm, col, fr, cnt
@@ -4346,7 +4346,9 @@ ca.metre = units.decodeValue "1m"
 			)
 			-- A Traffic failure must never cost the panel the rest of the state; it goes to the log once.
 			if MaxCarRig_Traffic == undefined or not MaxCarRig_Traffic.open then (
-				if not trafficLogged do (logLine "Traffic panel is not open in the tool, so the panel can't show it."; trafficLogged = true)
+				-- The panel can ask once while the tool is still opening; only a panel still shut after a few asks is logged.
+				trafficWaits += 1
+				if trafficWaits == 6 and not trafficLogged do (logLine "Traffic panel is not open in the tool, so the panel can't show it."; trafficLogged = true)
 			) else try (
 				MaxCarRig_Traffic.fillTraffic()
 				s += ",\"traffic\":" + MaxCarRig_Traffic.pyTrState()
@@ -4679,6 +4681,13 @@ ca.metre = units.decodeValue "1m"
 			for r in rigs where isValidNode r do (MaxCarRig_UI.removeRig r; n += 1)
 			parts = for o in parts where isValidNode o and getUserProp o "MaxCarRig_copyPart" == true collect o
 			if parts.count > 0 do delete parts
+			-- Leftovers of copies that failed part way in 1.1.0 betas 3-6: copy parts that no rig holds.
+			parts = for o in objects where getUserProp o "MaxCarRig_copyPart" == true and not (MaxCarRig_UI.inRig o) collect o
+			if parts.count > 0 do (
+				for o in parts where isValidNode o and isGroupHead o do try (setGroupHead o false) catch ()
+				for o in parts where isValidNode o do delete o
+				MaxCarRig_UI.logLine ("Traffic: deleted " + parts.count as string + " parts left by a failed copy")
+			)
 			-- The spline's traffic layer goes once it is empty (Max keeps a layer that still holds anything).
 			LayerManager.deleteLayerByName (sp.name + "_Traffic")
 			MaxCarRig_UI.logLine ("Traffic: cleared " + n as string + " copies on " + sp.name)
@@ -4689,7 +4698,7 @@ ca.metre = units.decodeValue "1m"
 		-- The car objects are instanced where they stood before the rig (each part's saved place), so the copy
 		-- is built from the car at rest, not from wherever the rig has it on this frame.
 		fn copyRig src sp d side mode grounds bumps = (
-			local cars, wheels, bottom, parts, rest, clones, one, p, k, tm, op, newCars, newWheels, newBottom, root, ca, srcCa, c, v, buf, keepLines, usePivot, fwd, lay
+			local cars, wheels, bottom, parts, rest, clones, one, p, k, tm, op, newCars, newWheels, newBottom, root, ca, srcCa, c, v, buf, keepLines, usePivot, fwd, lay, cSrc, spare, step = "start", made = #()
 			cars = for n in MaxCarRig_UI.nodesFrom (MaxCarRig_UI.rawProp src "MaxCarRig_inCars") where isValidNode n collect n
 			wheels = for n in MaxCarRig_UI.nodesFrom (MaxCarRig_UI.rawProp src "MaxCarRig_inWheels") collect (if isValidNode n then n else undefined)
 			bottom = (MaxCarRig_UI.nodesFrom (MaxCarRig_UI.rawProp src "MaxCarRig_inBottom"))[1]
@@ -4707,83 +4716,105 @@ ca.metre = units.decodeValue "1m"
 					append rest (if k > 0 and k < i then (p.transform * inverse p.parent.transform) * rest[k] else p.transform)
 				)
 			)
+			-- Every part is cloned in one go, so a closed group comes over whole and nothing has to be deleted while
+			-- other clones still hang off it (1.1.0 betas 1-6 cloned part by part and deleted the extras Max made,
+			-- which could take kept clones with them: "Attempt to access deleted scene object").
+			step = "cloning " + parts.count as string + " parts"
+			cSrc = #()
+			one = #()
+			maxOps.cloneNodes parts cloneType:#instance actualNodeList:&cSrc newNodes:&one
+			made = one + #()
 			clones = #()
-			-- A group head is only a box that holds its group, and cloning one can bring its whole group with it,
-			-- so it gets a plain Dummy instead.
 			for i = 1 to parts.count do (
-				if isGroupHead parts[i] then append clones (Dummy name:(uniqueName parts[i].name) boxsize:[1, 1, 1])
-				else (
-					one = #()
-					maxOps.cloneNodes #(parts[i]) cloneType:#instance newNodes:&one
-					-- If Max clones more than the one node (a closed group's other members), keep the instance of
-					-- this part and delete the rest.
-					k = 1
-					for j = one.count to 1 by -1 where one[j].baseObject == parts[i].baseObject do k = j
-					append clones one[k]
-					for j = one.count to 1 by -1 where j != k and isValidNode one[j] do delete one[j]
-				)
+				k = findItem cSrc parts[i]
+				append clones (if k > 0 and k <= one.count then one[k] else undefined)
 			)
-			-- Each copy part: no rig notes from the original, out of any group, at rest, linked as before the rig.
-			with animate off for i = 1 to clones.count do (
-				c = clones[i]
-				buf = getUserPropBuffer c
+			-- A group head is only a box that holds its group: its part gets a plain Dummy, and the cloned head is
+			-- deleted at the end once nothing hangs off it. So are any clones Max added that aren't parts.
+			spare = for j = 1 to one.count where findItem clones one[j] == 0 collect one[j]
+			for i = 1 to parts.count do (
+				if clones[i] == undefined then (clones[i] = instance parts[i]; append made clones[i])
+				else if isGroupHead clones[i] do (append spare clones[i]; clones[i] = Dummy name:(uniqueName parts[i].name) boxsize:[1, 1, 1]; append made clones[i])
+			)
+			try (
+				-- Each copy part: no rig notes from the original, out of any group, at rest, linked as before the rig.
+				with animate off for i = 1 to clones.count do (
+					c = clones[i]
+					buf = getUserPropBuffer c
+					keepLines = ""
+					for ln in filterString buf "\r\n" where not matchPattern ln pattern:"MaxCarRig*" do keepLines += ln + "\r\n"
+					setUserPropBuffer c keepLines
+					setUserProp c "MaxCarRig_copyPart" true
+					c.isHidden = false
+					c.parent = undefined
+					if isGroupMember c do setGroupMember c false
+					c.transform = rest[i]
+				)
+				step = "linking parts"
+				for i = 1 to clones.count do (
+					p = parts[i]
+					op = getUserProp p "MaxCarRig_oldParent"
+					op = if op == undefined then p.parent else (if op == 0 then undefined else maxOps.getNodeByHandle op)
+					k = if op == undefined then 0 else findItem parts op
+					if k > 0 do clones[i].parent = clones[k]
+				)
+				step = "tidying spare clones"
+				for n in spare where isValidNode n do (
+					for ch in (n.children as array) do ch.parent = undefined
+					try (setGroupHead n false) catch ()
+					delete n
+				)
+				newWheels = for w in wheels collect (if w == undefined or mode == 1 then undefined else clones[findItem parts w])
+				-- The body is every top-level copy part that is not a rigged wheel, so wheels ride with it in Simple mode.
+				newCars = for n in clones where n.parent == undefined and findItem newWheels n == 0 collect n
+				step = "copying the BOTTOM"
+				newBottom = copy bottom
+				append made newBottom
+				buf = getUserPropBuffer newBottom
 				keepLines = ""
 				for ln in filterString buf "\r\n" where not matchPattern ln pattern:"MaxCarRig*" do keepLines += ln + "\r\n"
-				setUserPropBuffer c keepLines
-				setUserProp c "MaxCarRig_copyPart" true
-				c.isHidden = false
-				c.parent = undefined
-				if isGroupMember c do setGroupMember c false
-				c.transform = rest[i]
+				setUserPropBuffer newBottom keepLines
+				setUserProp newBottom "MaxCarRig_copyPart" true
+				newBottom.parent = undefined
+				tm = getUserProp bottom "MaxCarRig_oldTM"
+				with animate off newBottom.transform = if tm != undefined then execute (tm as string) else bottom.transform
+				newBottom.name = uniqueName "CarRig_BOTTOM"
+				srcCa = MaxCarRig_UI.rigParams src
+				fwd = getUserProp src "MaxCarRig_inFwd"
+				usePivot = getUserProp src "MaxCarRig_inPivot" == true
+				step = "building the rig"
+				root = MaxCarRig_UI.buildRig newCars sp (if mode == 1 then #() else grounds) newBottom fwd mode srcCa.rayUp newWheels usePivot \
+					srcCa.lookAhead srcCa.steerMax srcCa.bank bumps:bumps
+				ca = MaxCarRig_UI.rigParams root
+				step = "copying settings"
+				-- The car's settings and keys (controllers copied, so keys come too).
+				for kk in copyKeys do (
+					c = try (getPropertyController srcCa (kk as string)) catch (undefined)
+					v = try (getProperty srcCa kk) catch (undefined)
+					if c != undefined then (try (setPropertyController ca (kk as string) (copy c)) catch ())
+					else if v != undefined do (try (setProperty ca kk v) catch ())
+				)
+				with animate off (
+					ca.offFwd = d
+					ca.offSide = side
+				)
+				try (MaxCarRig_UI.setRigProxy root (try (ca.proxyOn) catch (false))) catch ()
+				-- Every copy on a spline shares one layer, <spline>_Traffic, instead of a layer each.
+				lay = LayerManager.getLayerFromName (sp.name + "_Traffic")
+				if lay == undefined do lay = LayerManager.newLayerFromName (sp.name + "_Traffic")
+				for n in MaxCarRig_UI.withDescendants #(root) do lay.addNode n
+				tm = getUserProp root "MaxCarRig_aim"
+				if tm != undefined do (tm = maxOps.getNodeByHandle tm; if isValidNode tm do lay.addNode tm)
+				MaxCarRig_UI.saveBuildInfo root newCars sp (if mode == 1 then #() else grounds) newBottom fwd mode newWheels usePivot false
+				MaxCarRig_UI.paintRig root src.wirecolor
+				setUserProp root "MaxCarRig_copy" true
+				setUserProp root "MaxCarRig_copyPath" sp.handle
+			) catch (
+				-- Nothing half made is left behind: the clones, BOTTOM and any rig made so far go.
+				if root != undefined and isValidNode root do for n in MaxCarRig_UI.withDescendants #(root) do append made n
+				for n in made where isValidNode n do try (delete n) catch ()
+				throw (step + ": " + getCurrentException())
 			)
-			for i = 1 to clones.count do (
-				p = parts[i]
-				op = getUserProp p "MaxCarRig_oldParent"
-				op = if op == undefined then p.parent else (if op == 0 then undefined else maxOps.getNodeByHandle op)
-				k = if op == undefined then 0 else findItem parts op
-				if k > 0 do clones[i].parent = clones[k]
-			)
-			newWheels = for w in wheels collect (if w == undefined or mode == 1 then undefined else clones[findItem parts w])
-			-- The body is every top-level copy part that is not a rigged wheel, so wheels ride with it in Simple mode.
-			newCars = for n in clones where n.parent == undefined and findItem newWheels n == 0 collect n
-			newBottom = copy bottom
-			buf = getUserPropBuffer newBottom
-			keepLines = ""
-			for ln in filterString buf "\r\n" where not matchPattern ln pattern:"MaxCarRig*" do keepLines += ln + "\r\n"
-			setUserPropBuffer newBottom keepLines
-			setUserProp newBottom "MaxCarRig_copyPart" true
-			newBottom.parent = undefined
-			tm = getUserProp bottom "MaxCarRig_oldTM"
-			with animate off newBottom.transform = if tm != undefined then execute (tm as string) else bottom.transform
-			newBottom.name = uniqueName "CarRig_BOTTOM"
-			srcCa = MaxCarRig_UI.rigParams src
-			fwd = getUserProp src "MaxCarRig_inFwd"
-			usePivot = getUserProp src "MaxCarRig_inPivot" == true
-			root = MaxCarRig_UI.buildRig newCars sp (if mode == 1 then #() else grounds) newBottom fwd mode srcCa.rayUp newWheels usePivot \
-				srcCa.lookAhead srcCa.steerMax srcCa.bank bumps:bumps
-			ca = MaxCarRig_UI.rigParams root
-			-- The car's settings and keys (controllers copied, so keys come too).
-			for kk in copyKeys do (
-				c = try (getPropertyController srcCa (kk as string)) catch (undefined)
-				v = try (getProperty srcCa kk) catch (undefined)
-				if c != undefined then (try (setPropertyController ca (kk as string) (copy c)) catch ())
-				else if v != undefined do (try (setProperty ca kk v) catch ())
-			)
-			with animate off (
-				ca.offFwd = d
-				ca.offSide = side
-			)
-			try (MaxCarRig_UI.setRigProxy root (try (ca.proxyOn) catch (false))) catch ()
-			-- Every copy on a spline shares one layer, <spline>_Traffic, instead of a layer each.
-			lay = LayerManager.getLayerFromName (sp.name + "_Traffic")
-			if lay == undefined do lay = LayerManager.newLayerFromName (sp.name + "_Traffic")
-			for n in MaxCarRig_UI.withDescendants #(root) do lay.addNode n
-			tm = getUserProp root "MaxCarRig_aim"
-			if tm != undefined do (tm = maxOps.getNodeByHandle tm; if isValidNode tm do lay.addNode tm)
-			MaxCarRig_UI.saveBuildInfo root newCars sp (if mode == 1 then #() else grounds) newBottom fwd mode newWheels usePivot false
-			MaxCarRig_UI.paintRig root src.wirecolor
-			setUserProp root "MaxCarRig_copy" true
-			setUserProp root "MaxCarRig_copyPath" sp.handle
 			root
 		)
 
